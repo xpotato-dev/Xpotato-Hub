@@ -1,10 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 
-export function openDatabase(path, schema, { readOnly = false, busyTimeout = 5000 } = {}) {
+export function openDatabase(path, schema, { readOnly = false, busyTimeout = 5000, atomicSchema = false } = {}) {
   const db = new DatabaseSync(path, { readOnly });
   try {
     db.exec(`PRAGMA busy_timeout = ${busyTimeout}; PRAGMA synchronous = FULL;`);
+    // Group fresh bootstrap DDL without relaxing SQLite's durability policy.
+    // Callers opting in supply schema statements that do not manage a transaction.
+    if (atomicSchema) db.exec('BEGIN');
     db.exec(schema);
+    if (atomicSchema) db.exec('COMMIT');
     return db;
   } catch (error) {
     db.close();

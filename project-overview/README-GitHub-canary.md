@@ -30,3 +30,12 @@ node project-overview/github-canary.mjs --dry-ci 21
 - `requiredChecks` は `unknown`、`mergeAuthorized` は常に `false`。マージ候補・マージキュー・全ジョブ数・残り時間はこの検証の対象外。
 
 `observed` と `no-checks` は終了コード0、未確認・期限切れは1、対象未設定・引数不正は2。対象外のリポジトリやフォークのPRは読み替えず、失敗として返す。GitHub Appの実インストールと専用トークンでの確認は別の作業。
+
+### 通常Draftの状態を読む（任意）
+既存の読み取りカナリアが許可されている場合に限り、同じGET結果から、選定済みのPRがその時点でDraftかを確認できる。通常の `--dry-ci` とHTTP/UIは変更しない。
+
+`node project-overview/github-canary.mjs --observe-draft <PR番号>`。既存のリポジトリ限定・短期の読み取り資格を使う。それに加え `HUB_DRAFT_OBSERVE_ENABLED=1`、信頼する受領記録または明示された読取対象の `HUB_DRAFT_OBSERVE_PR_NUMBER`、`HUB_DRAFT_OBSERVE_PULL_ID`、`HUB_DRAFT_OBSERVE_PULL_NODE`、`HUB_DRAFT_OBSERVE_REPOSITORY_NODE` を指定する。いずれも指定しないのが既定。これらの値を埋めても書き込みは許可されない。
+
+`draftStateAtRead` の値は `draft`、`ready`、`closed`、`merged`、または `unknown`。必要項目が欠ければ不明扱い、PRや対象repoを照合できなければ対象の状態を返さない。既存の2回の読取間で状態が変わっても確定しない。照合は一時点の観測であり、独立したブランチ先端照合でも、誰が作成したかの受領証拠でも、再送・更新する許可でもない。
+
+通常Draftを新規作成する機能を追加する場合も、このCLI・HTTP・MCP・ローカルcheckerの外に独立したwriterを置く。上の観測に用いた資格をwriterへ流用しない。

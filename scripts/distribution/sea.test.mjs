@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { initializeCiRepairRecorder } from '../../apps/local-hub/ci-repair-candidates.mjs';
+import { exportBackup } from '../../packages/hub-backup/index.mjs';
 
 const exe = process.platform === 'win32' && process.env.HUB_SEA_TEST_EXE;
 const data = process.env.HUB_SEA_TEST_DATA;
@@ -43,7 +46,9 @@ test('SEA executable requires an explicit existing data file and redacts errors'
     'Usage: xpotato-hub.exe --data <existing JSON file> [--port <0 or 1024-65535>] [--device-profiles <absolute local JSON file>]',
     '       xpotato-hub.exe init --data <absolute new JSON file>',
     '       xpotato-hub.exe recover-snapshot --from <absolute local backup path>',
-    '       xpotato-hub.exe intake capture PRIVATE_DIR COMMAND_ID | get PRIVATE_DIR CANDIDATE_ID | list PRIVATE_DIR [AFTER_ID] | prepare PRIVATE_DIR CANDIDATE_ID EXPECTED_VERSION',
+    '       xpotato-hub.exe inspect-backup WORKSPACE_ID',
+    '       xpotato-hub.exe list-ci-repair-candidates <database-path> [limit (1-100)]',
+    '       xpotato-hub.exe intake capture PRIVATE_DIR COMMAND_ID | get PRIVATE_DIR CANDIDATE_ID | list PRIVATE_DIR [AFTER_ID] | prepare PRIVATE_DIR CANDIDATE_ID EXPECTED_VERSION | formalize PRIVATE_DIR CANDIDATE_ID EXPECTED_VERSION',
     '',
   ].join('\n'));
   assertSeaStderr(help.stderr);
@@ -54,6 +59,77 @@ test('SEA executable requires an explicit existing data file and redacts errors'
   assert.doesNotMatch(missing.stdout + missing.stderr, /private-file/);
 }));
 
+test('SEA inspects only a matching logical backup and leaves the fixture directory empty', { skip: !exe }, () => withTemp((work, env) => {
+  const backup = exportBackup({ workspaceId: 'sample-owner', claimIds: ['sample-claim'], approvals: [], journal: [] });
+  const result = runExe(work, env, ['inspect-backup', 'sample-owner'], Buffer.from(backup));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    version: 1,
+    counts: { claims: 1, approvals: 0, journal: 0 },
+    validation: { contract: 'verified', workspaceScope: 'matched' },
+  });
+  const denied = runExe(work, env, ['inspect-backup', 'other-owner'], Buffer.from(backup));
+  assert.equal(denied.status, 1, denied.stderr);
+  assert.equal(denied.stdout, '');
+  assert.match(denied.stderr, /Backup does not match the expected workspace\./);
+  assert.doesNotMatch(denied.stderr, /sample-owner|other-owner/);
+  assert.deepEqual(readdirSync(work), []);
+}));
+
+test('SEA lists existing candidate rows without creating a database or sidecars', { skip: !exe }, () => withTemp((work, env) => {
+  const path = join(work, 'candidate #1.sqlite');
+  const db = new DatabaseSync(path);
+  try {
+    initializeCiRepairRecorder(db);
+    db.prepare('INSERT INTO ci_repair_candidates VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('10', '20', 104, 'a'.repeat(40), '30', 1, '50', '40', 100, 101, 'repairable');
+  } finally {
+    db.close();
+  }
+  const original = readFileSync(path);
+  const result = runExe(work, env, ['list-ci-repair-candidates', path, '1']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).map(row => row.check_run_id), ['50']);
+  const missing = runExe(work, env, ['list-ci-repair-candidates', join(work, 'missing.sqlite')]);
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.equal(missing.stdout, '');
+  assert.match(missing.stderr, /Could not list CI repair candidates from the existing database\./);
+  assert.doesNotMatch(missing.stderr, /missing\.sqlite/);
+  assert.deepEqual(readdirSync(work), ['candidate #1.sqlite']);
+  assert.deepEqual(readFileSync(path), original);
+}));
+
+test('SEA observation is disabled by default and cannot be enabled through argv or environment', { skip: !exe }, () => withTemp(async (work, env) => {
+  const fixture = join(work, 'ledger.json');
+  assert.equal(runExe(work, env, ['init','--data',fixture]).status,0);
+  const original=readFileSync(fixture);
+  const rejected=runExe(work,env,['--data',fixture,'--port','0','--worker-observation']);
+  assert.equal(rejected.status,1);
+  assert.doesNotMatch(rejected.stdout,/127\.0\.0\.1/u);
+  const worker=spawn(resolve(exe),['--data',fixture,'--port','0'],{
+    cwd:work,env:{...env,HUB_WORKER_OBSERVATION:'1'},windowsHide:true,stdio:['ignore','pipe','ignore'] });
+  const lines=createInterface({input:worker.stdout});
+  try {
+    const line=await Promise.race([once(lines,'line').then(([value])=>value),
+      once(worker,'exit').then(()=>null)]);
+    const address=line?.match(/http:\/\/127\.0\.0\.1:\d+\//u)?.[0];
+    assert.ok(address);
+    const refused=await fetch(new URL('runner/v1/observation',address),{
+      method:'POST',headers:{'content-type':'application/json'},body:'{}' });
+    assert.equal(refused.status,405);
+    const mcp = await fetch(new URL('mcp',address), {
+      method:'POST', headers:{'content-type':'application/json',authorization:'Bearer fixture-only'},
+      body:'{}',
+    });
+    assert.equal(mcp.status,405);
+    assert.deepEqual(readFileSync(fixture),original);
+  } finally {
+    lines.close();
+    if(worker.exitCode===null && worker.signalCode===null) {
+      const exited=once(worker,'exit'); worker.kill(); await exited;
+    }
+  }
+}));
 test('SEA executable captures and reads a local intake note', { skip: !exe }, () => withTemp((work, env) => {
   const privateDir = realpathSync.native(work);
   const run = (action, args = [], input) => runExe(work, env, ['intake', action, privateDir, ...args], input);
@@ -67,7 +143,7 @@ test('SEA executable captures and reads a local intake note', { skip: !exe }, ()
   const invalid = run('prepare', ['a'.repeat(64)]);
   assert.equal(invalid.status, 2, invalid.stderr);
   assert.equal(invalid.stdout, '');
-  assert.match(invalid.stderr, / capture PRIVATE_DIR COMMAND_ID \| get PRIVATE_DIR CANDIDATE_ID \| list PRIVATE_DIR \[AFTER_ID\] \| prepare PRIVATE_DIR CANDIDATE_ID EXPECTED_VERSION\r?$/m);
+  assert.match(invalid.stderr, / capture PRIVATE_DIR COMMAND_ID \| get PRIVATE_DIR CANDIDATE_ID \| list PRIVATE_DIR \[AFTER_ID\] \| prepare PRIVATE_DIR CANDIDATE_ID EXPECTED_VERSION \| formalize PRIVATE_DIR CANDIDATE_ID EXPECTED_VERSION\r?$/m);
 
   const note = 'Revise the sample guide';
   const captured = run('capture', ['sea-test-note'], note + '\n');
@@ -80,7 +156,8 @@ test('SEA executable captures and reads a local intake note', { skip: !exe }, ()
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout), { candidateIds: [candidate.candidateId], nextCursor: null });
 
-  const dataPath = join(work, 'tasks.json');
+  const dataRoot = join(work, 'fresh-ledger'); mkdirSync(dataRoot);
+  const dataPath = join(dataRoot, 'tasks.json');
   const initialized = runExe(work, env, ['init', '--data', dataPath]);
   assert.equal(initialized.status, 0, initialized.stderr);
   const original = readFileSync(dataPath);
@@ -96,6 +173,11 @@ test('SEA executable captures and reads a local intake note', { skip: !exe }, ()
     version: 1,
   });
 
+  const refused = run('formalize', [candidate.candidateId, '1']);
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.equal(refused.stdout, '');
+  assert.match(refused.stderr, /^intake-continuity-not-configured\r?$/m);
+
   const stale = prepare({});
   assert.equal(stale.status, 1, stale.stderr);
   assert.equal(stale.stdout, '');
@@ -107,6 +189,39 @@ test('SEA executable captures and reads a local intake note', { skip: !exe }, ()
   assert.equal(saved.candidateId, candidate.candidateId);
   assert.equal(saved.excerpt, note);
   assert.deepEqual(readFileSync(dataPath), original);
+}));
+
+test('SEA init preserves recovery evidence and uses the product transaction lock', { skip: !exe }, () => withTemp(async (work, env) => {
+  const { withLedgerLock } = await import('../../apps/local-hub/storage/store.mjs');
+  const runtime = join(work,'runtime'), data = join(runtime,'data'), registry = join(runtime,'processes.json');
+  mkdirSync(data,{recursive:true}); writeFileSync(registry,'prior checkout',{flag:'wx'});
+  const recovered = runExe(work,env,['init','--data',join(data,'tasks.json')]);
+  assert.equal(recovered.status,1); assert.match(recovered.stderr,/existing data, backup or transaction lock/);
+  assert.deepEqual(readdirSync(data),[]); assert.equal(readFileSync(registry,'utf8'),'prior checkout');
+  for (const evidence of ['backups', 'old.tmp', 'ledger.json.lock', 'live lock']) {
+    const dir = join(work, evidence); mkdirSync(dir);
+    const db = join(dir, 'ledger.json');
+    const reject = () => {
+      const r = runExe(work, env, ['init','--data',db]);
+      assert.equal(r.status,1); assert.equal(r.stdout,'');
+      assert.match(r.stderr,/existing data, backup or transaction lock/);
+    };
+    if (evidence === 'live lock') {
+      await withLedgerLock(db, async () => {
+        const lock = readFileSync(db + '.lock'); reject();
+        assert.deepEqual(readFileSync(db + '.lock'),lock);
+        assert.deepEqual(readdirSync(dir),['ledger.json.lock']);
+      });
+      assert.deepEqual(readdirSync(dir),[]);
+    } else {
+      const mark = join(dir,evidence);
+      if (evidence === 'backups') mkdirSync(mark);
+      const file = evidence === 'backups' ? join(mark,'revision-7-saved.json') : mark;
+      writeFileSync(file,'prior state',{flag:'wx'});
+      reject(); assert.deepEqual(readdirSync(dir),[evidence]);
+      assert.equal(readFileSync(file,'utf8'),'prior state');
+    }
+  }
 }));
 
 test('SEA init rejects missing or invalid arguments and destinations', { skip: !exe }, () => withTemp((work, env) => {
@@ -244,6 +359,9 @@ async function assertServed(work, env, dataPath, expectedTasks) {
         assert.ok(body.length > 0, path);
         if (path === '/project/') assert.match(body, /<!doctype html>/i);
         if (path === '/project/' || path === '/management') assert.doesNotMatch(body, /desk-link|タスクデスクへ/);
+        if (path === '/project/application/ui-source.mjs') {
+          assert.doesNotMatch(body, /ui-fixture\.mjs|createFixtureSource|source\s*===\s*['"]fixture['"]/);
+        }
       }
     }
     const source = await request('/project/ui-source.json');
@@ -259,7 +377,14 @@ async function assertServed(work, env, dataPath, expectedTasks) {
     for (const task of projection.catalog.tasks) {
       assert.deepEqual(Object.keys(task), ['id', 'title', 'projectId', 'hubTaskId', 'ledgerStatus']);
     }
-    assert.equal((await request('/project/adapters/ui-fixture.mjs')).status, 404);
+    for (const path of ['/project/demo.mjs', '/project/api/demo.json',
+      '/project/adapters/synthetic.mjs', '/project/adapters/history-demo.mjs',
+      '/project/adapters/ui-fixture.mjs', '/project/simulation/ui/lab.mjs',
+      '/project/simulation/ui/lab.css']) {
+      const response = await request(path);
+      assert.equal(response.status, 404, path);
+      assert.doesNotMatch(await response.text(), /"source"\s*:\s*"fixture"/, path);
+    }
   });
 }
 
@@ -328,17 +453,19 @@ test('SEA executable mounts task-scoped GitHub review only for a trusted reposit
       ['review.mjs', /javascript/],
       ['ui/github-review.mjs', /javascript/],
       ['domain/github-review.mjs', /javascript/],
-      ['ui/review-context.mjs', /javascript/],
-      ['simulation/ui/lab.mjs', /javascript/],
       ['styles.css', /^text\/css\b/],
       ['ui/progress.css', /^text\/css\b/],
-      ['simulation/ui/lab.css', /^text\/css\b/],
       ['ui/github-review.css', /^text\/css\b/],
     ]) {
       const response = await request(`/local-review/${asset}`);
       assert.equal(response.status, 200, asset);
       assert.match(response.headers.get('Content-Type') ?? '', type, asset);
       assert.ok((await response.text()).length > 0, asset);
+    }
+    for (const asset of ['ui/review-context.mjs', 'simulation/ui/lab.mjs', 'simulation/ui/lab.css']) {
+      const response = await request(`/local-review/${asset}`);
+      assert.equal(response.status, 404, asset);
+      assert.doesNotMatch(await response.text(), /"source"\s*:\s*"fixture"/, asset);
     }
   });
   assert.deepEqual(readFileSync(dataPath), original);
@@ -367,7 +494,7 @@ test('SEA executable accepts an explicit local display configuration without a R
   assert.deepEqual(readFileSync(profilePath), original);
 }));
 
-test('SEA localhost schedule management uses the explicitly configured Runner ledger', { skip: !exe }, () => withTemp(async (work, env) => {
+test('SEA ordinary viewer reads an explicitly configured schedule ledger without granting writes', { skip: !exe }, () => withTemp(async (work, env) => {
   const { openHub } = await import('../../apps/local-runner/storage.mjs');
   const dataPath = join(work, 'tasks.json');
   const ledger = join(work, 'runner ledger.sqlite');
@@ -389,11 +516,11 @@ test('SEA localhost schedule management uses the explicitly configured Runner le
       const create = await request(path, { method: 'POST', headers, body: JSON.stringify({
         scheduleId: 'sea-sum', runner: 'fixture-runner', firstUtc: new Date().toISOString(), intervalSeconds: '60',
       }) });
-      assert.equal(create.status, 200);
-      assert.equal(hub.listSchedules('sea-sum').schedule.enabled, true);
+      assert.equal(create.status, 405);
+      assert.equal(create.headers.get('Allow'), 'GET, HEAD');
       const pause = await request(path, { method: 'PATCH', headers, body: JSON.stringify({ scheduleId: 'sea-sum' }) });
-      assert.equal(pause.status, 200);
-      assert.equal(hub.listSchedules('sea-sum').schedule.enabled, false);
+      assert.equal(pause.status, 405);
+      assert.deepEqual(hub.listSchedules(), []);
     });
   } finally {
     hub.close();
@@ -430,4 +557,63 @@ test('SEA init creates a blank Hub file once and Web serves it', { skip: !exe },
   assert.deepEqual(readdirSync(work), ['new hub.json']);
 
   await assertServed(work, env, dataPath, []);
+}));
+
+test('SEA enables configured review intake without exposing viewer writes', { skip: !exe || !mcpData }, () => withTemp(async (work, env) => {
+  const ledger = JSON.parse(readFileSync(resolve(mcpData), 'utf8'));
+  assert.ok(ledger.tasks.length > 0, 'Use synthetic tasks');
+  const task = ledger.tasks[0];
+  task.sourceUrl = 'https://github.com/fixture-owner/trusted-repo/pull/42';
+  const dataPath = join(work, 'review-intake-tasks.json');
+  writeFileSync(dataPath, JSON.stringify(ledger), { flag: 'wx' });
+  // Entirely synthetic binding. No GitHub API route is requested.
+  const isolated = { SystemRoot: env.SystemRoot, TMP: work, TEMP: work, PATH: '',
+    HUB_LOCAL_REVIEW_REPOSITORY: 'fixture-owner/trusted-repo',
+    HUB_REVIEW_INTAKE_DB: join(work, 'intake.db'),
+    HUB_REVIEW_INTAKE_OPERATOR_KEY: 'f'.repeat(64), HUB_REVIEW_INTAKE_TASK_ID: task.id,
+    HUB_GITHUB_LIVE_REVIEW_ENABLED: '1', HUB_GITHUB_CANARY_ENABLED: '1',
+    HUB_GITHUB_INSTALLATION_ID: '10', HUB_GITHUB_REPOSITORY_ID: '20', HUB_GITHUB_OWNER_ID: '30',
+    HUB_GITHUB_TOKEN_INSTALLATION_ID: '10', HUB_GITHUB_INSTALLATION_TOKEN: 'opaque-fixture-value',
+    HUB_GITHUB_TOKEN_EXPIRES_AT: '2099-01-01T00:00:00Z' };
+  const malformed = runExe(work, { ...isolated, HUB_REVIEW_INTAKE_OPERATOR_KEY: 'bad' },
+    ['--data', dataPath, '--port', '0']);
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.stderr, /Could not configure local review/);
+  assert.doesNotMatch(malformed.stderr, /intake\.db|\bbad\b/);
+  await withServed(work, isolated, dataPath, async request => {
+    for (const path of ['/api/tasks', '/local-review/review.html?source=github&pr=42&task=' + encodeURIComponent(task.id) + '',
+      '/local-review/review.mjs']) {
+      const response = await request(path);
+      assert.equal(response.status, 200, path);
+      await response.arrayBuffer();
+    }
+    for (const route of ['intake', 'intake-operator']) {
+      const response = await request('/local-review/api/' + route, { method: 'POST' });
+      assert.equal(response.status, 405, route);
+      await response.arrayBuffer();
+    }
+  });
+}));
+
+test('recipient WebAuthn license files match the bytes embedded in this exact Hub SEA', { skip: !exe }, () => withTemp(async (work, env) => {
+  const dataPath = join(work, 'tasks.json');
+  assert.equal(runExe(work, env, ['init', '--data', dataPath]).status, 0);
+  await withServed(work, env, dataPath, async () => {
+    const mounted = readdirSync(work, { withFileTypes: true }).filter(d => d.isDirectory() && d.name.startsWith('hub-sea-run-'));
+    assert.equal(mounted.length, 1);
+    // Build output and the installer payload have intentionally different notice paths.
+    // Require the selected layout rather than falling back to either directory.
+    const layout = process.env.HUB_SEA_TEST_NOTICE_LAYOUT ?? 'build';
+    assert.ok(layout === 'build' || layout === 'installed', 'Unknown SEA notice layout');
+    const recipients = layout === 'installed'
+      ? join(dirname(resolve(exe)), 'licenses', 'webauthn')
+      : join(dirname(resolve(exe)), 'passkey-notices');
+    const files = ['passkey-verifier-NOTICES.txt', 'passkey-verifier-licenses.json'];
+    assert.deepEqual(readdirSync(recipients).sort(), files);
+    for (const name of files) {
+      const bytes = readFileSync(join(recipients, name));
+      assert.ok(bytes.length > 0);
+      assert.deepEqual(bytes, readFileSync(join(work, mounted[0].name, 'licenses', name)));
+    }
+  });
 }));

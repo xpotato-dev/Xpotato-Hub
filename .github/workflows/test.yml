@@ -21,7 +21,48 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Record the checked-out test merge
+        if: github.event_name == 'pull_request'
+        shell: /usr/bin/python3 -I {0}
+        run: |
+          import json, os, subprocess
+          from pathlib import Path
+
+          env = os.environ
+          event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+          pr = event["pull_request"]
+          base, head = pr["base"]["sha"], pr["head"]["sha"]
+          def git(*args):
+              return subprocess.check_output(["git", "--no-replace-objects", *args], text=True).strip()
+
+          tested, *parents = git("rev-list", "--parents", "-1", "HEAD").split()
+          if tested != env["GITHUB_SHA"] or parents != [base, head]:
+              raise SystemExit("expected the event merge with base and head as ordered parents")
+          for parent in parents:
+              git("cat-file", "-e", parent + "^{commit}")
+          record = dict(schema="xdg.github-ci-capture.v1", repository=env["GITHUB_REPOSITORY"],
+                        repository_id=int(env["GITHUB_REPOSITORY_ID"]),
+                        repository_owner_id=int(env["GITHUB_REPOSITORY_OWNER_ID"]),
+                        pull_number=event["number"], pull_id=pr["id"],
+                        workflow_ref=env["GITHUB_WORKFLOW_REF"], workflow_sha=env["GITHUB_WORKFLOW_SHA"],
+                        job=env["GITHUB_JOB"], runner_os=env["RUNNER_OS"],
+                        runner_environment=env["RUNNER_ENVIRONMENT"],
+                        tested_sha=tested, parents=parents, base_sha=base, head_sha=head,
+                        run_id=int(env["GITHUB_RUN_ID"]), run_attempt=int(env["GITHUB_RUN_ATTEMPT"]))
+          with (Path(env["RUNNER_TEMP"]) / "pr-merge.json").open("x") as output:
+              json.dump(record, output)
+      - name: Upload test merge evidence
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: github.event_name == 'pull_request'
+        with:
+          name: pr-merge-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr-merge.json
+          if-no-files-found: error
+          archive: true
+          overwrite: false
+          retention-days: 3
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.14.0'
@@ -42,3 +83,25 @@ jobs:
         run: node scripts/check-text.mjs
       - name: Node.js テスト全件
         run: npm test
+      - name: 登録済み Runner CLI の mTLS テスト
+        shell: bash
+        run: |
+          HUB_PILOT_TEST_ROOT="$(mktemp -d "${RUNNER_TEMP}/hub-pilot.XXXXXX")"
+          export HUB_PILOT_TEST_ROOT
+          trap 'rmdir -- "$HUB_PILOT_TEST_ROOT"' EXIT
+          export HUB_PILOT_OPENSSL=/usr/bin/openssl
+          test -x "$HUB_PILOT_OPENSSL"
+          export HUB_GIT_TEST_EXE="$(realpath "$(command -v git)")"
+          test -x "$HUB_GIT_TEST_EXE"
+          status=0
+          output="$(node --test --test-reporter=tap apps/local-runner/cli-transport.test.mjs scripts/xdg-proof-tools.mjs apps/local-hub/trusted-review-ingress.test.mjs)" || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 0
+          grep -Eq '^ok [0-9]+ - registered Runner CLI replays a persisted result without another launch$' <<< "$output"
+          grep -Eq '^ok [0-9]+ - actual local runtime observes the durable result before a lost ACK is replayed$' <<< "$output"
+          grep -Eq '^ok [0-9]+ - actual local runtime completes the registered correction with Git$' <<< "$output"
+          grep -Eq '^ok [0-9]+ - pinned proof tools are executable and identify themselves$' <<< "$output"
+          grep -Fx '# skipped 0' <<< "$output"
+          grep -Fx '# todo 0' <<< "$output"
+          grep -Fx '# fail 0' <<< "$output"
+          grep -Fx '# cancelled 0' <<< "$output"

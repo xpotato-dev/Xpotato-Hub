@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { X509Certificate } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { closeSync, lstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, parse } from 'node:path';
 import { launchCodex, runOnce } from './runner.mjs';
@@ -9,9 +10,13 @@ import { fields, validId } from './protocol.mjs';
 import { hostMemoryTask } from './host-memory-task.mjs';
 import { watchRunner } from './watch.mjs';
 import { createGitPreflight } from './git-preflight.mjs';
+import { fixedGitObserver } from './fixed-git-observer.mjs';
 import { inventoryFromConfig, runnerOutboxName } from './workspace-inventory.mjs';
 import { workspaceAllocation } from './workspace-allocation.mjs';
+import { supportedCooperativeRuntime } from './cooperative-workspace.mjs';
 import { inspect, localPath } from './workspace-paths.mjs';
+
+const MAX_RESULT_RECEIPTS = 16;
 
 const usage = `Pilot only: node cli.mjs <absolute Runner config JSON> <fingerprint|join|status|run|watch>
   node cli.mjs <Runner 設定 JSON の絶対パス> <run-host-memory|watch-host-memory>
@@ -27,14 +32,14 @@ function absolute(path) {
   return path;
 }
 
-function readConfig(path, localOnly = false, hostMemory = false) {
+function readConfig(path, localOnly = false, hostMemory = false,gitMode=false,codexRead=false) {
   const configPath = localOnly ? localPath(path) : absolute(path);
   if (localOnly) inspect(configPath, 'isFile');
   const data = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/u, ''));
   if (hostMemory) {
     const transportPaths = ['caFile', 'certFile', 'keyFile'];
     const paths = [...transportPaths, 'stateDir'];
-    fields(data, ['url', ...paths]);
+    fields(data, ['url', ...paths,...(gitMode?['gitPreflight']:[]),...(codexRead?['codexRead']:[])]);
     for (const name of paths) data[name] = localPath(data[name]);
     for (const name of transportPaths) inspect(data[name], 'isFile');
     return data;
@@ -56,7 +61,7 @@ function loadCredentials(data) {
   return { ...data, url, ca, cert, key, fingerprint };
 }
 
-function prepareOutbox(config, hostMemory = false) {
+function prepareOutbox(config, hostMemory = false, cooperative = false) {
   if (hostMemory) {
     if (parse(config.stateDir).root === config.stateDir) throw new Error('Runner の状態保存先が不正です');
     inspect(config.stateDir, 'isDirectory');
@@ -64,7 +69,7 @@ function prepareOutbox(config, hostMemory = false) {
     throw new Error('Use a fixed Codex .exe path');
   }
   if (!hostMemory && config.codexHome === undefined) inspect(config.stateDir, 'isDirectory');
-  const path = join(config.stateDir, runnerOutboxName(config));
+  const path = join(config.stateDir, (cooperative?'cooperative-':'')+runnerOutboxName(config));
   try {
     closeSync(openSync(path, 'wx', 0o600));
   } catch (error) {
@@ -87,7 +92,7 @@ async function invitationFromStdin() {
   return token;
 }
 
-async function main([configPath, command, ...extra]) {
+export async function runRunnerCli([configPath, command, ...extra], { resolveTrustedObservationBinding } = {}) {
   if (configPath === '--help' || configPath === undefined) {
     console.log(usage);
     return;
@@ -108,6 +113,46 @@ async function main([configPath, command, ...extra]) {
     if (!diagnostic.budgetSatisfied) process.exitCode = 1;
     return;
   }
+  // Explicit local enrollment/status only. The cooperative profiles do not
+  // require a legacy allocator or Codex account to enroll a pending Runner.
+  if(['cooperative-fingerprint','cooperative-join','cooperative-peer-status'].includes(command)&&!extra.length){
+    try{
+      if(!supportedCooperativeRuntime()) throw Error('Unsupported cooperative host');
+      const settings=readConfig(configPath,true,true);
+      if(httpsEndpoint(settings.url).hostname!=='127.0.0.1') throw Error('Local cooperative enrollment only');
+      const config=loadCredentials(settings);
+      if(command==='cooperative-fingerprint')console.log(config.fingerprint);
+      else console.log(JSON.stringify(command==='cooperative-join'
+        ? await runnerRequest(config,'join',{token:await invitationFromStdin()})
+        : await runnerRequest(config,'status')));
+    }catch{
+      console.log(JSON.stringify({state:'hold',reason:'local-cooperative-enrollment-unavailable'}));
+      process.exitCode=3;
+    }
+    return;
+  }
+  if(command==='cooperative-codex-read'&&extra.length===3){
+    const settings=readConfig(configPath,true,true,false,true);
+    const config=loadCredentials(settings);
+    if(process.platform!=='win32'||httpsEndpoint(config.url).hostname!=='127.0.0.1')throw Error('Fixed local Windows recipe required');
+    const {runCooperativeCodexRead}=await import('./cooperative-codex-read.mjs');
+    const result=await runCooperativeCodexRead(config,extra,()=>prepareOutbox(config,true,true));
+    console.log(JSON.stringify(result));
+    if(result.state==='hold'||result.state==='start-uncertain')process.exitCode=3;
+    return;
+  }
+  if(['cooperative-run','cooperative-git-run'].includes(command) && extra.length===3){
+    const git=command==='cooperative-git-run';
+    const settings=readConfig(configPath,true,true,git);
+    const config=loadCredentials(settings);
+    if(!supportedCooperativeRuntime()||httpsEndpoint(config.url).hostname!=='127.0.0.1') throw new Error('Cooperative arithmetic requires a supported local host');
+    const {runCooperativeArithmetic}=await import('./cooperative-run.mjs');
+    const {runCooperativeGit}=git?await import('./cooperative-git-run.mjs'):{};
+    const outcome=await (git?runCooperativeGit:runCooperativeArithmetic)(config,extra,()=>prepareOutbox(config,true,true));
+    console.log(JSON.stringify(outcome));
+    if(outcome.state==='hold'||outcome.state==='start-uncertain') process.exitCode=3;
+    return;
+  }
   const hostMemory = command === 'run-host-memory' || command === 'watch-host-memory';
   if (extra.length || (!hostMemory && !['fingerprint', 'join', 'status', 'run', 'watch'].includes(command))) {
     throw new Error(usage);
@@ -122,6 +167,8 @@ async function main([configPath, command, ...extra]) {
     return;
   }
   if (running || hostMemory) {
+    const openGitObservation = typeof resolveTrustedObservationBinding === 'function'
+      ? fixedGitObserver(resolveTrustedObservationBinding) : null;
     const launchGit = config.gitPreflight === undefined ? undefined : createGitPreflight(config.gitPreflight);
     const outbox = prepareOutbox(config, hostMemory);
     const controller = new AbortController();
@@ -131,28 +178,54 @@ async function main([configPath, command, ...extra]) {
     try {
       const { signal } = controller;
       let capability;
-      const step = hostMemory
-        ? async () => {
-          if (!capability || capability.expiresAt <= Date.now() + 60_000) {
-            try {
-              const reply = await request('host-memory-opt-in', {
-                hostMemoryProfile: hostMemoryTask.wireProfile,
-              });
-              fields(reply, ['runner', 'profile', 'expiresAt']);
-              if (!validId(reply.runner) || reply.profile !== hostMemoryTask.wireProfile ||
-                  !Number.isSafeInteger(reply.expiresAt) || reply.expiresAt <= Date.now()) {
-                throw new Error('メモリ採取の応答が不正です');
-              }
-              capability = reply;
-            } catch {
-              throw new Error('メモリ採取を有効にできませんでした');
+      const launch = hostMemory ? undefined : (task) => launchCodex(config, task, signal, allocation);
+      const step = async () => {
+        if (hostMemory && (!capability || capability.expiresAt <= Date.now() + 60_000)) {
+          try {
+            const reply = await request('host-memory-opt-in', {
+              hostMemoryProfile: hostMemoryTask.wireProfile,
+            });
+            fields(reply, ['runner', 'profile', 'expiresAt']);
+            if (!validId(reply.runner) || reply.profile !== hostMemoryTask.wireProfile ||
+                !Number.isSafeInteger(reply.expiresAt) || reply.expiresAt <= Date.now()) {
+              throw new Error('メモリ採取の応答が不正です');
             }
+            capability = reply;
+          } catch {
+            throw new Error('メモリ採取を有効にできませんでした');
           }
-          return runOnce(request, outbox, undefined, { hostMemoryEnabled: true, signal });
         }
-        : () => runOnce(request, outbox, (task) => launchCodex(config, task, signal, allocation), {
-          launchGit, signal, beforeCodexStart: allocation.checkAttempt,
-        });
+        // Receipt diagnostics are bounded; the Hub ledger remains authoritative.
+        const resultReceipts = [];
+        let resultReceiptCount = 0;
+        let outcome;
+        try {
+          outcome = await runOnce(request, outbox, launch, {
+            signal,
+            ...(hostMemory ? {hostMemoryEnabled:true} : {
+              launchGit, beforeCodexStart:allocation.checkAttempt,
+              ...(typeof openGitObservation === 'function' && {
+                openGitObservation:(descriptor, launchSignal) => openGitObservation({config, ...descriptor}, launchSignal),
+              }),
+            }),
+            onResultReceipt(receipt) {
+              resultReceiptCount++;
+              if (resultReceipts.length < MAX_RESULT_RECEIPTS) resultReceipts.push(receipt);
+            },
+          });
+        } catch (error) {
+          if (!resultReceiptCount) throw error;
+          console.log(JSON.stringify({state:'step-failed', runnerFingerprint:config.fingerprint,
+            resultReceiptCount, resultReceipts}));
+          // Preserve watch retry decisions without exposing an underlying error body.
+          throw Object.assign(new Error('Runner step failed'), {
+            status:error?.status, startUncertain:error?.startUncertain,
+          });
+        }
+        return resultReceiptCount
+          ? { ...outcome, runnerFingerprint: config.fingerprint, resultReceiptCount, resultReceipts }
+          : outcome;
+      };
       const report = (outcome) => console.log(JSON.stringify(outcome));
       const outcome = watch ? await watchRunner(step, { signal, report }) : await step();
       report(outcome);
@@ -167,7 +240,10 @@ async function main([configPath, command, ...extra]) {
   console.log(JSON.stringify(command === 'join' ? await request('join', { token: await invitationFromStdin() }) : await request('status')));
 }
 
-main(process.argv.slice(2)).catch((error) => {
+export function runDefaultRunnerCli() {
+  return runRunnerCli(process.argv.slice(2)).catch((error) => {
   console.error(error.startUncertain ? 'Start acknowledgement unavailable' : error.message);
-  process.exitCode = 1;
-});
+    process.exitCode = 1;
+  });
+}
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) runDefaultRunnerCli();
