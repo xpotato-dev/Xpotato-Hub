@@ -74,6 +74,35 @@ try {
 
 Write-Output 'CLI license validation verified without running Setup.'
 
+# Read only the diagnostics function's AST; do not execute installer-smoke.ps1.
+$diagnosticFunctions = @($scriptAst.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -ceq 'Write-SeaTestDiagnostics'
+}, $true))
+if ($diagnosticFunctions.Count -ne 1) { throw 'Expected one SEA diagnostic formatter' }
+. ([ScriptBlock]::Create($diagnosticFunctions[0].Extent.Text))
+$syntheticTap = @(
+    'ok 1 - known test'
+    'not ok 2 - known test'
+    'not ok 3 - private fixture token'
+    "  error: 'private operand'"
+    "  code: 'ENOENT'"
+    "  actual: 'private payload'"
+    '# fail 2'
+) -join [char]10
+$rendered = @(Write-SeaTestDiagnostics $syntheticTap 'private stderr' @('known test'))
+$expected = @(
+    'ok 1 - known test', 'not ok 2 - known test',
+    'not ok 3 - [unrecognized test name withheld]',
+    '  code: ENOENT', '# fail 2',
+    'SEA test stderr characters (contents withheld): 14'
+)
+if (($rendered -join '|') -cne ($expected -join '|')) {
+    throw 'SEA diagnostic formatter did not preserve safe TAP outcomes exactly.'
+}
+Write-Output 'SEA diagnostic filtering verified without executing Setup.'
+
 # The native child deliberately exits nonzero in each negative fixture.
 # Report standalone smoke success only after every assertion and cleanup passed.
 exit 0

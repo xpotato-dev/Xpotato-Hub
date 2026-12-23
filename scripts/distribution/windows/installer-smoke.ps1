@@ -270,12 +270,37 @@ try {
             -HostedServiceRehearsal
     }
 
+    # TAP errors can contain paths, assertion operands or other fixture contents.
+    # Report only source-declared test names, numeric totals and allow-listed error codes.
+    function Write-SeaTestDiagnostics([string]$TapText, [string]$StderrText, [string[]]$KnownNames) {
+        foreach ($line in ($TapText -split '\r?\n')) {
+            if ($line -cmatch '^(not ok|ok) ([0-9]+) - (.+)$') {
+                $state = $Matches[1]; $number = $Matches[2]; $label = $Matches[3]
+                if ($KnownNames -ccontains $label) {
+                    Write-Output "$state $number - $label"
+                } else {
+                    Write-Output "$state $number - [unrecognized test name withheld]"
+                }
+            } elseif ($line -cmatch '^# (tests|pass|fail|cancelled|skipped|todo) ([0-9]+)$') {
+                Write-Output "# $($Matches[1]) $($Matches[2])"
+            } elseif ($line -cmatch "^\s+code: '(ERR_ASSERTION|ERR_TEST_FAILURE|ENOENT|EACCES|EPERM|ETIMEDOUT)'$") {
+                Write-Output "  code: $($Matches[1])"
+            }
+        }
+        Write-Output "SEA test stderr characters (contents withheld): $($StderrText.Length)"
+    }
+
     # Give the SEA suite a child-only environment without runner credentials or PATH entries.
     $seaTest = [Diagnostics.ProcessStartInfo]::new((Join-Path $nodeDir 'node.exe'))
     $seaTest.UseShellExecute = $false
     $seaTest.CreateNoWindow = $true
     $seaTest.WorkingDirectory = $work
     $seaTest.ArgumentList.Add('--test')
+    $seaTest.ArgumentList.Add('--test-reporter=tap')
+    $seaTest.RedirectStandardOutput = $true
+    $seaTest.RedirectStandardError = $true
+    $seaTest.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+    $seaTest.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
     $seaTest.ArgumentList.Add((Join-Path $repo 'scripts/distribution/sea.test.mjs'))
     $seaTest.ArgumentList.Add((Join-Path $repo 'scripts/distribution/recover-snapshot.test.mjs'))
     $seaTest.Environment.Clear()
@@ -287,9 +312,19 @@ try {
     $seaTest.Environment['HUB_SEA_TEST_DATA'] = $fixturePath
     $seaTest.Environment['HUB_SEA_TEST_MCP_DATA'] = $fixturePath
     $seaTest.Environment['HUB_SEA_TEST_NOTICE_LAYOUT'] = 'installed'
+    $knownSeaTestNames = foreach ($testFile in @(
+        'scripts/distribution/sea.test.mjs', 'scripts/distribution/recover-snapshot.test.mjs'
+    )) {
+        [regex]::Matches([IO.File]::ReadAllText((Join-Path $repo $testFile)), "(?m)^test\('([^'\r\n]+)'") |
+            ForEach-Object { $_.Groups[1].Value }
+    }
     $seaProcess = [Diagnostics.Process]::Start($seaTest)
     try {
+        # Drain both pipes concurrently to avoid blocking on a full redirected stream.
+        $seaStdout = $seaProcess.StandardOutput.ReadToEndAsync()
+        $seaStderr = $seaProcess.StandardError.ReadToEndAsync()
         $seaProcess.WaitForExit()
+        Write-SeaTestDiagnostics ($seaStdout.GetAwaiter().GetResult()) ($seaStderr.GetAwaiter().GetResult()) $knownSeaTestNames
         if ($seaProcess.ExitCode -ne 0) {
             throw "Installed pilot SEA acceptance tests exited with code $($seaProcess.ExitCode)."
         }
