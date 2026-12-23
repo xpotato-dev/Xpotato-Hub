@@ -57,6 +57,7 @@ function titled(tag, label, symbol) {
 }
 
 const timestamp = value => value == null ? '記録なし' : `${timeFormat.format(value)} JST`;
+const unknownGitActivity = '現在の稼働は未確認';
 const measured = value => Number.isFinite(value) && value >= 0 && value <= 100;
 const percent = value => {
   if (value === 0) return '0%';
@@ -178,6 +179,58 @@ function taskState(work, hasLedger, truncated) {
   return list;
 }
 
+let ownerCapacityExpiryTimer;
+const ownerCapacityDeadlines = new WeakMap();
+const ownerCapacityHintDeadlines = new WeakMap();
+
+function ownerCapacityRemaining(hint, now, monotonic, initialize = false) {
+  if (!hint || typeof hint !== 'object') return 0;
+  const { availableBytes, expiresAtMs } = hint;
+  if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(availableBytes) || availableBytes < 0 ||
+      !Number.isSafeInteger(expiresAtMs) || expiresAtMs <= now || expiresAtMs - now > 3_600_000 ||
+      !Number.isFinite(monotonic) || monotonic < 0) return 0;
+  if (initialize && !ownerCapacityHintDeadlines.has(hint)) {
+    ownerCapacityHintDeadlines.set(hint, monotonic + (expiresAtMs - now));
+  }
+  return Math.min(expiresAtMs - now, (ownerCapacityHintDeadlines.get(hint) ?? monotonic) - monotonic);
+}
+
+function ownerCapacityParagraph(hint, now = Date.now()) {
+  const monotonic = performance.now();
+  const remaining = ownerCapacityRemaining(hint, now, monotonic);
+  if (!(remaining > 0)) return null;
+  const item = node('p', `空き容量（観測値）: ${bytes(hint.availableBytes)}`,
+    'management-sample management-owner-capacity');
+  item.dataset.expiry = String(hint.expiresAtMs);
+  ownerCapacityDeadlines.set(item, monotonic + remaining);
+  return item;
+}
+
+function updateOwnerCapacityExpiry() {
+  clearTimeout(ownerCapacityExpiryTimer);
+  const now = Date.now();
+  const monotonic = performance.now();
+  let next = Infinity;
+  // Clear the retained data even when its row is filtered out of the DOM.
+  currentEndpoints = currentEndpoints.map(endpoint => {
+    if (!Object.hasOwn(endpoint, 'ownerCapacityHint')) return endpoint;
+    const remaining = ownerCapacityRemaining(endpoint.ownerCapacityHint, now, monotonic);
+    if (!(remaining > 0)) return withoutOwnerCapacity(endpoint);
+    next = Math.min(next, remaining);
+    return endpoint;
+  });
+  for (const item of endpoints.querySelectorAll('.management-owner-capacity')) {
+    const expiresAt = Number(item.dataset.expiry);
+    const localDeadline = ownerCapacityDeadlines.get(item);
+    const remaining = Math.min(expiresAt - now, localDeadline - monotonic);
+    if (!Number.isSafeInteger(expiresAt) || !Number.isFinite(remaining) || remaining <= 0) item.remove();
+    else next = Math.min(next, remaining);
+  }
+  if (next < Infinity) ownerCapacityExpiryTimer = setTimeout(updateOwnerCapacityExpiry,
+    // The monotonic limit prevents a backwards wall-clock jump from extending an existing hint.
+    Math.max(1, Math.min(1_000, next)));
+}
+
 function updateCard(card, endpoint, names) {
   const { profile, registration, work } = endpoint;
   const kind = profile?.kind ?? 'unknown';
@@ -189,7 +242,11 @@ function updateCard(card, endpoint, names) {
   const state = registrationState(endpoint);
   const expiredCertificate = state === 'certificate-expired';
   const badge = node('span', registrationLabels[state], 'management-registration');
-  if (expiredCertificate) badge.title = certificateExpiryInfo;
+  badge.dataset.state = state;
+  if (expiredCertificate) {
+    badge.title = certificateExpiryInfo;
+    badge.prepend(icon('expired'));
+  }
   heading.replaceChildren(identity, badge);
   const sample = profile?.measurement;
   const stale = sample && Date.now() - sample.measuredAt >= staleAfterMs;
@@ -202,9 +259,21 @@ function updateCard(card, endpoint, names) {
   summary.setAttribute('aria-label', `${profile?.label ?? endpoint.name}の${summaryLabel}`);
   for (const child of [...card.children].slice(1, -1)) child.remove();
   heading.after(resources(profile), source, taskState(work, hasLedger, endpoint.workTruncated));
+  const capacity = ownerCapacityParagraph(endpoint.ownerCapacityHint);
+  if (capacity) source.after(capacity);
 
   const agent = node('section', undefined, 'management-agent');
-  agent.append(node('h3', '割当作業'), node('p', '現在の稼働は未確認'));
+  const observed = endpoint.activeObservedGitJobs;
+  const observation = node('div', undefined, 'management-observation-summary');
+  observation.append(node('p', Number.isSafeInteger(observed) && observed >= 0
+    ? `稼働を観測した Git 事前確認: ${observed} 件` : unknownGitActivity, 'management-observation-count'));
+  if (endpoint.lastGitObservationAtMs != null) {
+    observation.append(node('p', `Git 事前確認の最終観測 · ${timestamp(endpoint.lastGitObservationAtMs)}`));
+  }
+  if (endpoint.aiWorkerObservation === 'unconnected' && state === 'active') {
+    observation.append(node('p', 'AIワーカー: 観測未接続'));
+  }
+  agent.append(node('h3', '割当作業'), observation);
   if (hasLedger) agent.append(node('p', `最終作業記録 · ${timestamp(endpoint.lastActivityAt)}`));
   if (work.length) {
     const list = node('ul', undefined, 'management-work');
@@ -303,12 +372,44 @@ async function fetchSnapshot(selection) {
   return response.json();
 }
 
-function render(data, filters) {
+let ownerCapacityViewEpoch = 0;
+let ownerCapacitySuspended = document.visibilityState !== 'visible';
+
+function withoutOwnerCapacity(endpoint) {
+  const { ownerCapacityHint: omitted, ...rest } = endpoint;
+  return rest;
+}
+
+function clearOwnerCapacity() {
+  ownerCapacityViewEpoch++;
+  currentEndpoints = currentEndpoints.map(withoutOwnerCapacity);
+  for (const item of endpoints.querySelectorAll('.management-owner-capacity')) item.remove();
+  updateOwnerCapacityExpiry();
+}
+
+function suspendOwnerCapacity() {
+  ownerCapacitySuspended = true;
+  clearOwnerCapacity();
+}
+
+function resumeOwnerCapacity(forceClear = false) {
+  if (!forceClear && (document.visibilityState !== 'visible' || !ownerCapacitySuspended)) return;
+  ownerCapacitySuspended = document.visibilityState !== 'visible';
+  // Never reuse the old DOM/model or a request begun in a hidden page.
+  // Normal Reload/filter GET is still the only way to obtain a fresh value.
+  clearOwnerCapacity();
+}
+
+function render(data, filters, mayShowOwnerCapacity = false) {
   const refresh = displayed === address(filters);
   const focused = document.activeElement;
   const focusedCard = endpoints.contains(focused);
   const scroll = window.scrollY;
-  currentEndpoints = data.endpoints ?? [];
+  const rows = data.endpoints ?? [];
+  const now = Date.now(), monotonic = performance.now();
+  currentEndpoints = rows.map(endpoint => mayShowOwnerCapacity &&
+    ownerCapacityRemaining(endpoint.ownerCapacityHint, now, monotonic, true) > 0
+    ? endpoint : withoutOwnerCapacity(endpoint));
   const names = new Map(projects.map(({id, name}) => [id, name]));
   const scoped = currentEndpoints.filter(endpoint => matches(filters.endpoint, filterId(endpoint.name)) &&
     matches(filters.registration, registrationState(endpoint)));
@@ -322,6 +423,7 @@ function render(data, filters) {
   endpointCards(scoped.map(endpoint => ({
     ...endpoint, work:endpoint.work.filter(work => matches(filters.workState, work.state)),
   })), names);
+  updateOwnerCapacityExpiry();
   displayed = address(filters);
   header.setFilters(groups(), filters);
   if (refresh) {
@@ -334,6 +436,9 @@ function render(data, filters) {
 
 async function load() {
   const request = ++generation;
+  clearOwnerCapacity();
+  const capacityEpoch = ownerCapacityViewEpoch;
+  const capacityVisibleAtStart = !ownerCapacitySuspended && document.visibilityState === 'visible';
   reload.setAttribute('aria-disabled', 'true');
   endpoints.setAttribute('aria-busy', 'true');
   if (!displayed) status.textContent = '端末情報を読み込んでいます…';
@@ -350,12 +455,17 @@ async function load() {
     } else data = await fetchSnapshot(selection());
     if (request !== generation) return;
     projects = data.projects ?? [];
-    render(data, filters);
+    render(data, filters, capacityVisibleAtStart && capacityEpoch === ownerCapacityViewEpoch && !ownerCapacitySuspended &&
+      document.visibilityState === 'visible');
   } catch {
     if (request === generation) {
       status.textContent = displayed
         ? '再読込に失敗しました。前回の表示を保持しています。'
         : '端末情報を読み取れません。再読込してください。';
+      clearOwnerCapacity();
+      for (const count of endpoints.querySelectorAll('.management-observation-count')) {
+        count.textContent = unknownGitActivity;
+      }
       header.setFilters(groups(), filters);
     }
   } finally {
@@ -377,5 +487,10 @@ function restoreScope() {
 }
 window.addEventListener('popstate', restoreScope);
 window.addEventListener('hashchange', restoreScope);
-window.addEventListener('pagehide', header.dismiss);
+window.addEventListener('pagehide', () => { suspendOwnerCapacity(); header.dismiss(); });
+window.addEventListener('pageshow', event => resumeOwnerCapacity(event.persisted === true));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') resumeOwnerCapacity();
+  else suspendOwnerCapacity();
+});
 load();

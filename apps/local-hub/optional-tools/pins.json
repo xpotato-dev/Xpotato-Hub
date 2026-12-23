@@ -1,0 +1,35 @@
+{
+  "nbeat": {
+    "packageId": "preview-ga1606859d8b0.p1",
+    "revision": "a1606859d8b0d8c3145cda51eb79158551c41378",
+    "targets": {
+      "darwin/arm64": "1bf0e8ffe4934d2791d86ea2fc26962d0a73f44840edb0a2df524a814da5b50f",
+      "darwin/x64": "54bdfd611de05e33ffc069e1c14f079d5b4a0190aebe19dab43255c83e07f6da",
+      "linux/arm64": "796c4fb98eafa2db0b27c3095a2c9225dcacb027784f1f09ea33316e62e71df9",
+      "linux/x64": "2bfc6f6efa2b011b9982fdbaeccaf82a0ecdf7f9cbe74eea0b1acff44b75b824",
+      "win32/arm64": "5af0c8587f4daeee7114d8cacf6bce8224d09f3a27aad6daaac0b728a9738622",
+      "win32/x64": "6695c4b64bf76d63e9e1a168ef9b6595a0c291c90e0855c9febce1c1f401bcfe"
+    }
+  },
+  "pscope": {
+    "packageId": "preview-gc6eb0bdf1921.p1",
+    "revision": "c6eb0bdf19217d613669e349821b810c981a5fa8",
+    "targets": {
+      "darwin/arm64": "3c62c706ca6fa11bb071021407d459494435a719de99e393d38baa0152f1e3fb",
+      "darwin/x64": "9fc6899b67a6721acd2739847bd720b6787f6689faffe643abddc3005b894ce4",
+      "linux/arm64": "017b9e1e6454c4e4ba8be03ad5e3e394047ac26933794e24e3716296e8262e85",
+      "linux/x64": "5da5aff66983d4722b7e8f5899a8e6672fbd7c39043860cd2b72d021bc4ef164",
+      "win32/arm64": "928d8fe198c3243294b66267c2ebf834d902d9a958b13e7cb385411d8bb9f751",
+      "win32/x64": "e64c6dd1271864d6701d5c2bc9a7b6c02513f1b8c3366875524963a3a42d691f"
+    }
+  },
+  "wkeep": {
+    "packageId": "preview-g974f26cbc769.p1",
+    "revision": "974f26cbc769ef99349aa311ff60567ecb8a975a",
+    "targets": {
+      "win32/x64": "c90de639dcf22d43f509b43cbdfe91329864a88c8086caf5cf592c11d18d9d59",
+      "linux/x64": "3d6f0bee2029295d63b13bbb269e165969d44e26b7be80fdd1cb7bdc5928a2a8",
+      "linux/arm64": "e5c7478f1f97030b35bd2e9ac669c74504e87372b4eb9fc043605f9925f7c59c"
+    }
+  }
+}

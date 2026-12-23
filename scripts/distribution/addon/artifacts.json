@@ -1,0 +1,449 @@
+{
+  "schema": "hub.addon.artifacts.v1",
+  "wkeepRevision": "7050c931a328eb647f26462d6c47152e14862571",
+  "entries": [
+    {
+      "path": "apps/local-hub/optional-tools/windows-capacity-x64/HubOptionalRead.exe",
+      "sha256": "9e77fd25d2ac5254001b68b66f7c463a173389330f05c5ff86bc2c93cbab9000",
+      "size": 13312,
+      "executable": false
+    },
+    {
+      "path": "apps/local-hub/optional-tools/windows-x64/HubOptionalRead.exe",
+      "sha256": "0e49a8406eb604ada3efbb0b4116e1ca3d07ed1e95c5ca5a55d5c1d124573daa",
+      "size": 13824,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/bootstrap/LICENSE",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/bootstrap/LICENSE-Go.txt",
+      "size": 1453,
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/bootstrap/PATENTS-Go.txt",
+      "size": 1303,
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/bootstrap/hub-local-keygen",
+      "size": 5382621,
+      "sha256": "30c725ef513fa07d61efd78a70a08a3b7c73205801cd78fc03e6f9db27cf59ec",
+      "executable": true
+    },
+    {
+      "path": "tools/linux-x64/cooperative/LICENSE",
+      "sha256": "c1d1a38c99c48ccad170890ade6066e2e240bb6ce59861d4eb7f672eddd2a4c6",
+      "size": 11360,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/cooperative/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/cooperative/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/cooperative/wkeep",
+      "sha256": "e0d20356419d986de9de90caa51786adcf37555b4c73fa4221a5182d9775bc38",
+      "size": 4426088,
+      "executable": true
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/BUILD.json",
+      "sha256": "632345b682b596535b52e99662eba5008a21e0ed302b43d5a04cbb7cfcef5dc8",
+      "size": 727,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/NOTICE",
+      "sha256": "13362bdb1b6387c0ebb345922938184f8e6c879eb118dd4d3fd5f20c3fde4659",
+      "size": 53,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/README-source.md",
+      "sha256": "ee8dbe1587a01da416a1cbd04bc17eb3f0c92862c820b41139157b6166e27afe",
+      "size": 1655,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/START-HERE.md",
+      "sha256": "5f766ec0a6569fcf393d0d098e73e609c4eac1b96664f3a47907f5dbbb491358",
+      "size": 844,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/nbeat/nbeat",
+      "sha256": "2bfc6f6efa2b011b9982fdbaeccaf82a0ecdf7f9cbe74eea0b1acff44b75b824",
+      "size": 3239141,
+      "executable": true
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/BUILD.json",
+      "sha256": "4b735a5033bb67593a9e834f991cfecae5ec262787d6453a0d9b6ffd62a09c7d",
+      "size": 731,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/NOTICE",
+      "sha256": "491780e291fa10289470a543fbd52367b07b375a643c76db7f0b9e64883e21ee",
+      "size": 53,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/README-source.md",
+      "sha256": "b1ba2e5b8c69ed9b1d60bdef8ca5d15b33c7121dad46ebe898f59dcd1098aef9",
+      "size": 1455,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/START-HERE.md",
+      "sha256": "b4c87bcbd3bf8b2e4cd2974bac12ba900ae0c3bf439cd77db34b26cdf9d6cd76",
+      "size": 827,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/pscope/pscope",
+      "sha256": "5da5aff66983d4722b7e8f5899a8e6672fbd7c39043860cd2b72d021bc4ef164",
+      "size": 2783830,
+      "executable": true
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/wkeep/BUILD.json",
+      "sha256": "351ed0919a9e22dc0b8e4438cf462c3ed6b76fc8237ac71384101b63611c21d9",
+      "size": 730,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/wkeep/LICENSE",
+      "sha256": "c1d1a38c99c48ccad170890ade6066e2e240bb6ce59861d4eb7f672eddd2a4c6",
+      "size": 11360,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/wkeep/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/wkeep/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/wkeep/README-source.md",
+      "sha256": "35ea3b2350d9a387d2c6f07185f416878313eea1c401caacf5c7bd707423d341",
+      "size": 2248,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/wkeep/START-HERE.md",
+      "sha256": "de03548863d987402e50369b6037c194b490761c63adb2a3473f97eccb12e1cd",
+      "size": 907,
+      "executable": false
+    },
+    {
+      "path": "tools/linux-x64/diagnostics/wkeep/wkeep",
+      "sha256": "3d6f0bee2029295d63b13bbb269e165969d44e26b7be80fdd1cb7bdc5928a2a8",
+      "size": 4222866,
+      "executable": true
+    },
+    {
+      "path": "tools/win32-x64/bootstrap/LICENSE",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/bootstrap/LICENSE-Go.txt",
+      "size": 1453,
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/bootstrap/PATENTS-Go.txt",
+      "size": 1303,
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/bootstrap/hub-local-keygen.exe",
+      "size": 5523456,
+      "sha256": "46168dd7d1c5a8e4be6fb2a8e8908233c246d663b0666a61ff6f2de1e10de177",
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/cooperative/LICENSE",
+      "sha256": "c1d1a38c99c48ccad170890ade6066e2e240bb6ce59861d4eb7f672eddd2a4c6",
+      "size": 11360,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/cooperative/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/cooperative/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/cooperative/wkeep-cooperative-arithmetic.exe",
+      "sha256": "0361407be2342f811b6df2d84ebf90159818c51a9d838ccae96ff70228d46a70",
+      "size": 4332032,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/cooperative/wkeep-cooperative-git.exe",
+      "sha256": "a2cc97f275a7e436a6fd72ba1595f1dfe58166080c252cc6e89735de2f5533bd",
+      "size": 4408320,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/cooperative/wkeep.exe",
+      "sha256": "ef73a9d4fbefdc30a60568fa1ba2642879514940633f6a14f56e7236a13da01b",
+      "size": 4569088,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat-preview/BUILD.json",
+      "sha256": "1a73ad6d07d412e35fa14d0335dc87ee6e8cd910b1778c4b21b5cf0433d9f8c8",
+      "size": 529,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat-preview/LICENSE",
+      "sha256": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5",
+      "size": 11560,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat-preview/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat-preview/NOTICE",
+      "sha256": "306ccee20694f14760fb15e0a29276b6168b10ca7eb8de4c97d4eb148ecdba3a",
+      "size": 55,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat-preview/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat-preview/README-source.md",
+      "sha256": "33794eb96437eec71e67f476c5d9ba8fdced1bc62da3f5bec6b5e8408728b114",
+      "size": 2241,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat-preview/nbeat.exe",
+      "sha256": "5350c1f253ec4ac3bf6406cfb54249688d17956df3aa28a37a3ca27069098f98",
+      "size": 3350528,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/BUILD.json",
+      "sha256": "db95cf92eb57cc96536a3a3af83fdbbd0eb482c22a593b1db5fb534998dcd890",
+      "size": 729,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/NOTICE",
+      "sha256": "13362bdb1b6387c0ebb345922938184f8e6c879eb118dd4d3fd5f20c3fde4659",
+      "size": 53,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/README-source.md",
+      "sha256": "ee8dbe1587a01da416a1cbd04bc17eb3f0c92862c820b41139157b6166e27afe",
+      "size": 1655,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/START-HERE.md",
+      "sha256": "178463efc13a39bd7f1d127a2dffd474e04e4279cd3ba281ccc49f77ab9ce1d0",
+      "size": 912,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/nbeat/nbeat.exe",
+      "sha256": "6695c4b64bf76d63e9e1a168ef9b6595a0c291c90e0855c9febce1c1f401bcfe",
+      "size": 3302400,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/BUILD.json",
+      "sha256": "f7bf75120b8985a1f64c9e1f484c36b519da71fb478e7fd10185732df9ee1821",
+      "size": 733,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/NOTICE",
+      "sha256": "491780e291fa10289470a543fbd52367b07b375a643c76db7f0b9e64883e21ee",
+      "size": 53,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/README-source.md",
+      "sha256": "b1ba2e5b8c69ed9b1d60bdef8ca5d15b33c7121dad46ebe898f59dcd1098aef9",
+      "size": 1455,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/START-HERE.md",
+      "sha256": "5af4ccdc6537cbb9ae60c3e769482cd5b0db213898ab54a22c5812e023cff90f",
+      "size": 841,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/pscope/pscope.exe",
+      "sha256": "e64c6dd1271864d6701d5c2bc9a7b6c02513f1b8c3366875524963a3a42d691f",
+      "size": 2848768,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/wkeep/BUILD.json",
+      "sha256": "a75b4233b6578d6246ad31f55f5c8ef62117cf8f12219c1d8ce12570e9a027c4",
+      "size": 732,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/wkeep/LICENSE",
+      "sha256": "c1d1a38c99c48ccad170890ade6066e2e240bb6ce59861d4eb7f672eddd2a4c6",
+      "size": 11360,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/wkeep/LICENSE-Go.txt",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "size": 1453,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/wkeep/PATENTS-Go.txt",
+      "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+      "size": 1303,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/wkeep/README-source.md",
+      "sha256": "35ea3b2350d9a387d2c6f07185f416878313eea1c401caacf5c7bd707423d341",
+      "size": 2248,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/wkeep/START-HERE.md",
+      "sha256": "e9aab7a12164071c015a974b0887a2331a2d6e327f0623b302861f186fade430",
+      "size": 921,
+      "executable": false
+    },
+    {
+      "path": "tools/win32-x64/diagnostics/wkeep/wkeep.exe",
+      "sha256": "c90de639dcf22d43f509b43cbdfe91329864a88c8086caf5cf592c11d18d9d59",
+      "size": 4325376,
+      "executable": false
+    }
+  ],
+  "bootstrapHelper": {
+    "source": "scripts/distribution/addon/localkeys",
+    "toolchain": "Go 1.26.8",
+    "localOnly": true
+  }
+}

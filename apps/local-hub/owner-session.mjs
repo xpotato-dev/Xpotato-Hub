@@ -5,6 +5,8 @@ import { verifyAuthenticationResponse as verifyPasskey } from './passkey-verifie
 
 const challengeTTL = 120_000;
 const sessionTTL = 600_000;
+const setupStates = new Set(['adapter-unavailable','independent-pin-absent','configured']);
+
 const isBase64url = value => typeof value === 'string' && /^[A-Za-z0-9_-]+$/u.test(value);
 const isCounter = value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 const isWallTime = value => Number.isSafeInteger(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER - sessionTTL;
@@ -35,24 +37,33 @@ function authenticationResponse(input, id) {
   return { ...response, response: data, clientExtensionResults: {} };
 }
 
-// verifyIngress returns the verified HTTPS origin and a stable private browser object.
-// updateOwnerCounter synchronously checks the exact active scope, version and old
-// counter, and returns true only after committing. Re-enrollment must change version.
-export function createOwnerSession(input) {
-  const config = fields(input, ['issuer', 'origin', 'rpID', 'credentialId', 'verifyIngress',
-    'readOwnerCredential', 'updateOwnerCounter'], ['monotonicClock', 'wallClock']);
+// Internal configuration parser shared by static sessions and pinned holders.
+export function parseOwnerSessionConfiguration(input, pinned = false) {
+  const required = ['issuer', 'origin', 'rpID', 'verifyIngress', 'readOwnerCredential', 'updateOwnerCounter'];
+  if (!pinned) required.push('credentialId');
+  const config = fields(input, required, ['monotonicClock', 'wallClock', 'readVerifiedSetupConfiguration']);
   const { issuer, origin, rpID, credentialId, verifyIngress, readOwnerCredential, updateOwnerCounter } = config ?? {};
-  const { monotonicClock = () => performance.now(), wallClock = Date.now } = config ?? {};
+  const { monotonicClock = () => performance.now(), wallClock = Date.now, readVerifiedSetupConfiguration } = config ?? {};
   const url = typeof origin === 'string' ? URL.parse(origin) : null;
   if (url?.protocol !== 'https:' || url.origin !== origin ||
       typeof rpID !== 'string' || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/u.test(rpID) ||
       (url.hostname !== rpID && !url.hostname.endsWith('.' + rpID)) ||
-      typeof issuer !== 'string' || !issuer.trim() || issuer.includes('\0') || !isBase64url(credentialId) ||
+      typeof issuer !== 'string' || !issuer.trim() || issuer.includes('\0') || (!pinned && !isBase64url(credentialId)) ||
       ![verifyIngress, readOwnerCredential, updateOwnerCounter, monotonicClock, wallClock]
-        .every(callback => typeof callback === 'function') || types.isAsyncFunction(updateOwnerCounter)) {
+        .every(callback => typeof callback === 'function') || types.isAsyncFunction(updateOwnerCounter) ||
+      (readVerifiedSetupConfiguration !== undefined &&
+        (typeof readVerifiedSetupConfiguration !== 'function' || types.isAsyncFunction(readVerifiedSetupConfiguration)))) {
     throw new TypeError('Invalid owner session configuration');
   }
+  return { ...config, monotonicClock, wallClock };
+}
 
+// verifyIngress returns the verified HTTPS origin and a stable private browser object.
+// updateOwnerCounter synchronously checks the exact active scope, version and old
+// counter, and returns true only after committing. Re-enrollment must change version.
+export function createOwnerSession(input) {
+  const { issuer, origin, rpID, credentialId, verifyIngress, readOwnerCredential, updateOwnerCounter,
+    monotonicClock, wallClock, readVerifiedSetupConfiguration } = parseOwnerSessionConfiguration(input);
   const scope = Object.freeze({ issuer, origin, rpID, credentialId });
   let pending;
   let active;
@@ -85,6 +96,41 @@ export function createOwnerSession(input) {
     }
   }
 
+  // A single verifier and one counter CAS for login and target-bound UV; never create a session here.
+  async function verifyBound(response,challenge,current) {
+      const credential = readOwnerCredential(scope);
+      const { id, version, publicKey, counter } = credential ?? {};
+      if (id !== credentialId || typeof version !== 'string' || !version ||
+          !(publicKey instanceof Uint8Array) || !publicKey.length || !isCounter(counter) || !current()) return;
+      const result = await verifyPasskey({
+        response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID,
+        expectedType: 'webauthn.get', requireUserVerification: true,
+        credential: { id, publicKey: new Uint8Array(publicKey), counter },
+      });
+      const info = result?.authenticationInfo;
+      const newCounter = info?.newCounter;
+      if (stopped || !current() || result?.verified !== true || info?.userVerified !== true ||
+          info.credentialID !== id || info.origin !== origin || info.rpID !== rpID || !isCounter(newCounter) ||
+          (newCounter <= counter && (counter !== 0 || newCounter !== 0))) return;
+      if(!current())return;
+      const committed=updateOwnerCounter({scope,credentialVersion:version,counter,newCounter});
+      if(types.isPromise(committed))committed.catch(()=>{});
+      return committed===true && current() ? version : undefined;
+  }
+
+  function approvalOptions(context,sessionId,challenge,ttl) {
+    if(!read(context,sessionId) || !Number.isInteger(ttl) || ttl<1 || ttl>60000)return;
+    return {challenge,rpId:rpID,timeout:ttl,userVerification:'required',allowCredentials:[{id:credentialId,type:'public-key'}]};
+  }
+  async function checkApproval(context,sessionId,challenge,raw,held) {
+    const response=authenticationResponse(raw,credentialId);
+    const current=()=>!stopped && held()===true && !!read(context,sessionId);
+    if(verifying || !response || !current())return false;
+    verifying=true;
+    try{return !!(await verifyBound(response,challenge,current)) && current();}
+    catch{return false;}finally{verifying=false;}
+  }
+
   async function finish(context, input) {
     let attempt;
     try {
@@ -98,27 +144,9 @@ export function createOwnerSession(input) {
       verifying = true;
       const now = monotonicClock();
       if (!isElapsedTime(now) || now >= attempt.deadline || pending !== attempt) return;
-      const credential = readOwnerCredential(scope);
-      const { id, version, publicKey, counter } = credential ?? {};
-      if (id !== credentialId || typeof version !== 'string' || !version ||
-          !(publicKey instanceof Uint8Array) || !publicKey.length || !isCounter(counter) || pending !== attempt) return;
-      const result = await verifyPasskey({
-        response, expectedChallenge: attempt.challenge, expectedOrigin: origin, expectedRPID: rpID,
-        expectedType: 'webauthn.get', requireUserVerification: true,
-        credential: { id, publicKey: new Uint8Array(publicKey), counter },
-      });
-      const info = result?.authenticationInfo;
-      const newCounter = info?.newCounter;
-      if (stopped || pending !== attempt || result?.verified !== true || info?.userVerified !== true ||
-          info.credentialID !== id || info.origin !== origin || info.rpID !== rpID || !isCounter(newCounter) ||
-          (newCounter <= counter && (counter !== 0 || newCounter !== 0))) return;
-      const verifiedBrowser = browserFor(context);
-      const verifiedAt = monotonicClock();
-      if (stopped || pending !== attempt || verifiedBrowser !== browser ||
-          !isElapsedTime(verifiedAt) || verifiedAt >= attempt.deadline) return;
-      const committed = updateOwnerCounter({ scope, credentialVersion: version, counter, newCounter });
-      if (types.isPromise(committed)) committed.catch(() => {});
-      if (committed !== true || stopped || pending !== attempt) return;
+      const current=()=>{const t=monotonicClock();return !stopped && pending===attempt && browserFor(context)===browser && isElapsedTime(t) && t<attempt.deadline;};
+      const version=await verifyBound(response,attempt.challenge,current);
+      if(!version||!current())return;
       const wallIssuedAt = wallClock();
       const issuedAt = monotonicClock();
       if (stopped || pending !== attempt || !isElapsedTime(issuedAt) || issuedAt >= attempt.deadline ||
@@ -150,7 +178,21 @@ export function createOwnerSession(input) {
         active = undefined;
         return;
       }
-      return Object.freeze({ scope: 'owner.self.read', expiresAt: session.expiresAt });
+      const summary = { scope: 'owner.self.read', expiresAt: session.expiresAt };
+      // Only a trusted embedding host may provide this fresh, coarse value.
+      // Never infer enrollment or write authority from owner.self.read.
+      if (readVerifiedSetupConfiguration !== undefined) {
+        let state = 'adapter-unavailable';
+        try {
+          const raw = readVerifiedSetupConfiguration();
+          if (types.isPromise(raw)) Promise.prototype.then.call(raw, undefined, () => {});
+          if (setupStates.has(raw)) state = raw;
+        } catch { /* fixed unavailable, no process or credential details */ }
+        const afterRead = monotonicClock();
+        if (stopped || active !== session || !isElapsedTime(afterRead) || afterRead >= session.deadline) return;
+        summary.ownerBootstrapSetup = Object.freeze({ state, canAuthorizeWrite: false });
+      }
+      return Object.freeze(summary);
     } catch {
       return undefined;
     }
@@ -173,5 +215,5 @@ export function createOwnerSession(input) {
     pending = active = undefined;
   }
 
-  return Object.freeze({ begin, finish, read, logout, stop });
+  return Object.freeze({ begin, finish, read, logout, stop, approvalOptions, checkApproval });
 }
