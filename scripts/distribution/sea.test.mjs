@@ -601,7 +601,13 @@ test('recipient WebAuthn license files match the bytes embedded in this exact Hu
   await withServed(work, env, dataPath, async () => {
     const mounted = readdirSync(work, { withFileTypes: true }).filter(d => d.isDirectory() && d.name.startsWith('hub-sea-run-'));
     assert.equal(mounted.length, 1);
-    const recipients = join(dirname(resolve(exe)), 'passkey-notices');
+    // Build output and the installer payload have intentionally different notice paths.
+    // Require the selected layout rather than falling back to either directory.
+    const layout = process.env.HUB_SEA_TEST_NOTICE_LAYOUT ?? 'build';
+    assert.ok(layout === 'build' || layout === 'installed', 'Unknown SEA notice layout');
+    const recipients = layout === 'installed'
+      ? join(dirname(resolve(exe)), 'licenses', 'webauthn')
+      : join(dirname(resolve(exe)), 'passkey-notices');
     const files = ['passkey-verifier-NOTICES.txt', 'passkey-verifier-licenses.json'];
     assert.deepEqual(readdirSync(recipients).sort(), files);
     for (const name of files) {

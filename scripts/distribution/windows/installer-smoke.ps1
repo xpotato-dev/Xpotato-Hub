@@ -286,6 +286,7 @@ try {
     $seaTest.Environment['HUB_SEA_TEST_EXE'] = Join-Path $pilotDir 'xpotato-hub.exe'
     $seaTest.Environment['HUB_SEA_TEST_DATA'] = $fixturePath
     $seaTest.Environment['HUB_SEA_TEST_MCP_DATA'] = $fixturePath
+    $seaTest.Environment['HUB_SEA_TEST_NOTICE_LAYOUT'] = 'installed'
     $seaProcess = [Diagnostics.Process]::Start($seaTest)
     try {
         $seaProcess.WaitForExit()
