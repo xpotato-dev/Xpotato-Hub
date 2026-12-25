@@ -1,0 +1,20 @@
+{
+  "id": "POL-HUB-ORDINARY-001",
+  "kind": "policy",
+  "status": "active",
+  "scope": [
+    "*"
+  ],
+  "depends_on": [
+    "POL-001",
+    "POL-002"
+  ],
+  "data": {
+    "task_scope_and_schedule": "Within the independently adopted ordinary source policy, the agent proposes a task-specific noncolliding branch under its permitted namespace, fixes the concrete change paths and record scope against the exact base, and records an honest estimated work duration. A requested business date, feasibility estimate, authorized commitment, test or safety limit, and operation-receipt expiry are separate. If the requested date is infeasible, record the conflict and replan; do not waive mandatory checks or promise an impossible completion. Receipt expiry denies the affected external operation until independently re-admitted; it neither extends authority automatically nor sets the task completion deadline. Preserve the continuation and independently authorized reversible work; do not repeat an uncertain effective write.",
+    "ordinary_source_actions": "Ordinary bug fixes and implementation, including task-branch creation and Draft creation or update, do not require repeated human decisions once the exact scope, applicable checks, current source-bound independent acceptance and authenticated scoped writer permission are satisfied under the existing XDG route. A normal source merge may likewise proceed without repeated human confirmation only through the separately authorized merge route with its exact current head, base, required CI and independent review and a scoped release-authority actor. An ordinary Draft proposal is not a merge authorization. An absent, expired, unknown or conflicting grant, receipt, CI or proof remains HOLD; no self-approval or automatic retry.",
+    "protected_changes_and_p0": "Keep all existing protected paths, separate routes, independent oracle reviews and scoped approve_protected_change requirements. Routine test additions or fixes that preserve the adopted acceptance semantics may be independently accepted by the appropriately authorized, separate reviewer and protected-change approver within their standing scope, without a new human decision per ordinary change. A material change to the objectives, risk or delegation, the required acceptance or oracle semantics, authority, protected scope, mandatory gates or waiver policy requires the separately authorized policy/specification decision and human decision where it changes P0. A governance or CI path excluded from the ordinary route remains excluded; this record does not grant an exception.",
+    "source_merge_and_release": "Evaluate ordinary source merge by the existing source-stage requirements, actual current CI and independent acceptance. Do not require the entire final product release evidence inventory for an ordinary source merge merely because the product also has a release target. The existing REQ-OSS-STANDARD and REQ-OSS-ADDON acceptance and their independent audits, including applicable native/GUI, artifact identity, license and publisher-integrity evidence, remain mandatory at their selected release targets. Never call source acceptance or a conditional merge release, deployment, product completion, installation, permission or native qualification.",
+    "authority_boundary": "This project-local policy states decision semantics only. Neither this record, the candidate registry, a source review nor a passing check creates an actor, authenticates an observation, registers an external writer, grants permissions, or approves signing, release, deployment, real Hub/Runner activation, credential, ACL, configuration or database migration. Existing nonwaivable constraints and independence requirements remain unchanged. New authority, P0 and production side effects require the existing separately scoped authorization."
+  },
+  "bootstrap": false
+}
