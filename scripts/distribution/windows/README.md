@@ -2,6 +2,20 @@
 
 署名なしの単体インストーラーです。Node.js の別途インストールは不要です。配布対象はローカル台帳のプロジェクト概要、localhost の端末・作業管理と API、ローカル stdio MCP です。MCP は既定で読み取り専用です。明示設定により本人許可済みのタスクの引き受け・進捗・結果提出を台帳へ記録できます。GitHub のライブレビュー画面や MCP クライアントの設定は同梱しません。
 
+WebAuthn 検証器の依存一覧（`passkey-verifier-licenses.json`）と著作権表示・ライセンス本文（`passkey-verifier-NOTICES.txt`）は、QA ZIP の直下にあります。インストール後はアプリの `licenses/webauthn/` から読めます。手動ビルドでは `xpotato-hub.exe` と同時に生成された `passkey-notices/` を隣に置いてください。
+
+## まず使う
+
+対象は、自分のWindows x64 PCだけでHubを使う方です。正式な配布元から入手した通常版のセットアップファイルがあれば、管理者権限、Node.js、手作業のハッシュ照合、パスキー、Tailscaleは要りません。開発用の未署名QA版を正式版の代わりに使ったり、Windowsの保護を解除したりしないでください。
+
+1. **インストール**：`xpotato-hub-setup-x64.exe` を開き、ライセンスに同意して進みます。初回は空の台帳が作られます。
+2. **開く**：スタートメニューの「Xpotato Hub」を選び、起動したウィンドウに表示されたURLをブラウザーで開きます。標準は `http://127.0.0.1:4317/project/` です。
+3. **終了**：Hubを起動したウィンドウを選び、**Ctrl+C** を押します。ブラウザーのタブを閉じるだけではHubは終了しません。
+4. **更新**：Hubを終了し、正式な配布元から入手した新しいバージョンのセットアップを同じWindowsユーザーで実行します。先にアンインストールする必要はありません。既存の台帳はそのまま使います。
+5. **アンインストール**：Hubを終了し、Windowsの「設定」→「アプリ」→「インストールされているアプリ」で「Xpotato Hub」を削除します。プログラムとショートカットは消えますが、台帳 `%LOCALAPPDATA%\Xpotato\data\hub\tasks.json` は残ります。
+
+自分のPC以外からのアクセスや承認機能は、この手順では有効になりません。以下の「ビルド」やPowerShellの例は開発者・自動化向けです。
+
 ## ビルド
 
 Inno Setup 6.7.4 を事前に用意し、通常ユーザーの PowerShell で実行します。`$hubExe` には #50 ベースでビルド・検証済みの Windows x64 実行ファイルを、`$nodeLicense` にはその SEA ビルドに使った公式 Node.js Windows x64 配布物の `LICENSE` を指定します。`$buildDir` はチェックアウト外の既存ディレクトリです。入力と出力には展開先を把握している実ディレクトリを使い、ジャンクションやシンボリックリンク経由のパスは避けます。次の例の絶対パスは手元の環境に合わせて置き換えます。
@@ -44,7 +58,9 @@ if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetByt
 [IO.File]::WriteAllText($hubLicense, $licenseText, $utf8)
 
 $iss = Join-Path $repo 'scripts\distribution\windows\hub.iss'
+$hubVersion = & (Join-Path $repo 'scripts\distribution\windows\installer-version.ps1')
 $defines = @(
+    "/DHubVersion=$hubVersion"
     "/DHubExePath=$hubExe"
     "/DNodeLicensePath=$nodeLicense"
     "/DHubLicensePath=$hubLicense"
@@ -82,6 +98,14 @@ CLI では、検証済みの `xpotato-hub-setup-x64.exe`、`install.ps1`、`LICE
 
 アンインストールは Windows の「インストールされているアプリ」から行います。Hub のインストールファイルとショートカットが削除され、データと `%LOCALAPPDATA%\Xpotato` は残ります。PATH、自動起動、サービス、ファイアウォールの設定は行いません。
 
+## 通常版の更新を公開する前に
+
+既存の同一版パイロット再インストールは、通常版のバージョン間更新の代わりにはなりません。通常版の同じAppIdで作られた旧版・新版を用意し、空の使い捨てWindows x64の標準ユーザーで確認します。実利用中のPCや台帳では実施しません。
+
+- 初回の配布時：GUIから同意して設置し、スタートメニューのショートカットで起動してローカル画面を開く。Ctrl+Cで終了し、同じポートを再利用できることを確認する。
+- 次の版から：旧版で作った試験台帳に架空のタスクを保存し、終了する。新版を上書きし、アプリ一覧の表示が新版だけに更新され、台帳の内容が変わらず、起動後も同じタスクが読めることを確認する。
+- 削除時：標準のアンインストール後には起動項目とプログラムだけが消え、試験台帳は残ることを確認する。通常利用のために管理者権限、追加認証、外部接続を前提にしない。
+
 ## パイロット版のビルドと確認
 
 上のビルドと同じ PowerShell セッションで実行します。`$pilotRoot` には検証専用の絶対パスを指定します。通常版のデータ、既存の作業データ、どちらのインストール先にも重ならない、別名で参照されていない専用ディレクトリを使います。初回作成を確認する場合は、まだ存在しないディレクトリを指定します。
@@ -107,6 +131,6 @@ if ($LASTEXITCODE -ne 0) { throw "Pilot setup exited with code $LASTEXITCODE. Se
 
 GitHub Actions では通常版とパイロット版をコンパイルし、同意引数が欠落または不正なサイレント実行、CLI のリダイレクト入力と同意引数の欠落・不正を検証します。改変した `LICENSE` を CLI に渡すと、対話モードを指定した呼び出しと、同意引数付きの非対話実行の両方が終了コード `2` を返し、セットアップログ、インストール先、データが作成されないことを確認します。パイロット版は CLI 経由で明示的に同意してインストールし、同梱ファイルのハッシュと再インストール・アンインストール後のデータを照合します。
 
-通常版とパイロット版の Inno Setup は、CI が SHA-256 で照合した同じ `LICENSE` ファイルをライセンス画面とインストール先へのコピーに使います。スモークテスト成功後、同じ出力から通常版の `xpotato-hub-setup-x64.exe`、`install.ps1`、`LICENSE`、`NOTICE` を `xpotato-hub-windows-x64-qa.zip` の直下にまとめます。プライベートリポジトリでは、ZIP を検証用の GitHub Actions 成果物として実行結果の Artifacts 欄に掲載します。保持期間は 3 日です。[アップロードアクションの固定コミット](https://github.com/actions/upload-artifact/commit/bbbca2ddaa5d8feaa63e36b76fdaad77386f024f)
+通常版とパイロット版の Inno Setup は、CI が SHA-256 で照合した同じ `LICENSE` ファイルをライセンス画面とインストール先へのコピーに使います。スモークテスト成功後、同じ出力から通常版の `xpotato-hub-setup-x64.exe`、`install.ps1`、`LICENSE`、`NOTICE`、上記の WebAuthn 資料 2 点を `xpotato-hub-windows-x64-qa.zip` の直下にまとめます。プライベートリポジトリでは、ZIP を検証用の GitHub Actions 成果物として実行結果の Artifacts 欄に掲載します。保持期間は 3 日です。[アップロードアクションの固定コミット](https://github.com/actions/upload-artifact/commit/bbbca2ddaa5d8feaa63e36b76fdaad77386f024f)
 
 GUI は Windows の対話セッションで通常版を起動して確認します。`/ACCEPTLICENSE=Apache-2.0` を付けた場合もライセンス全文が表示され、初期状態のままでは先に進めないことを確認します。キャンセル後に Hub のインストール先とデータが作成されていないことを確認し、再度起動して同意を選択するとインストールできることを確認します。CLI の対話操作はインストール前の状態で実行し、全文が表示されることと、`no`、空入力、入力終了でインストール先とデータが作成されないことを確認します。

@@ -1,5 +1,9 @@
 # Windows x64 Runner の単体ビルド
 
+## 協調作業・診断を追加する場合
+
+通常の単体 Runner SEA は既存の入口だけを提供します。Wkeep の協調作業、3製品の読み取り診断、限定した Git/Codex 読み取りは、[任意追加パッケージの手順](../addon/START-HERE.md)を使います。通常版への自動組込みや実行は行いません。
+
 Windows x64 上で `--build-sea` 対応の公式 Node.js 26 を使います。既に利用できる Node の実行ファイルを指定してください。追加の npm 依存はありません。生成物は `xpotato-runner.exe` です。リポジトリ外の既存ディレクトリに出力し、同名ファイルがある場合は失敗します。
 
 ```powershell

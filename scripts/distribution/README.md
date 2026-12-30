@@ -3,10 +3,13 @@
 Build from this checkout on Windows x64 with an official Node.js 26 build that supports `node --build-sea`. Pass the absolute path to an existing directory outside the checkout. The build creates `xpotato-hub.exe` and refuses to replace an existing file. This is an unsigned local build. The app's `npm test` workflow still runs on Node.js 24.
 
 ```powershell
+npm ci --include=dev --ignore-scripts --no-audit --no-fund
 node scripts/distribution/build.mjs C:\local-builds\hub
 & C:\local-builds\hub\xpotato-hub.exe init --data C:\hub-work\tasks.json
 & C:\local-builds\hub\xpotato-hub.exe --data C:\hub-work\tasks.json --port 4317
 ```
+
+The build also writes `passkey-notices/` next to the executable. Keep both generated files with this exact build when redistributing it; they list the bundled WebAuthn dependencies, original notices and license texts. The Windows installer and QA ZIP include both files.
 
 On first run, use `init --data` with the absolute path to a new file in an existing directory. In the example, `C:\hub-work` must already exist. The command writes a blank Hub JSON v1 file with UTC timestamps and exits without starting HTTP. It refuses existing destinations, including symbolic links. If you already have a valid Hub JSON file, use its path directly in the Web command.
 
@@ -21,6 +24,14 @@ The executable embeds the same server and web assets used by the source app. It 
 ```
 
 全件の検証に成功した場合だけ、標準出力に Hub JSON を出力します。コマンドによるファイル書き込み、設定変更、HTTP 起動はありません。出力を確認し、自分で選んだ新規ファイルに BOM なしの UTF-8 で保存してから、通常の `--data` にそのファイルを指定してください。実行ファイルでの復旧テストは、`HUB_SEA_TEST_EXE` を設定して `node --test scripts/distribution/recover-snapshot.test.mjs` を実行します。
+
+## 論理バックアップの検証
+
+`xpotato-hub.exe inspect-backup WORKSPACE_ID` は、標準入力から最大 256 KiB の正規形式の UTF-8 バイト列を読み取ります。指定したワークスペース ID と完全一致し、形式とダイジェストの検証を通過した場合に、版、件数、検証結果を JSON で出力します。復元先の参照や書き込みは行いません。ソースからは `node scripts/inspect-backup.mjs WORKSPACE_ID` で同じ検証を実行できます。
+
+## CI 修復候補の一覧
+
+`xpotato-hub.exe list-ci-repair-candidates <database-path> [limit]` は、操作者が管理する既存の CI レコーダーの SQLite エクスポートから、記録済みの候補を JSON で出力します。件数は既定で 50、指定できる範囲は 1〜100 です。入力には、書き込みが終わった 256 MiB 以下の通常ファイルを使ってください。ロールバックジャーナル形式を要求し、WAL 形式や `-wal`、`-shm`、`-journal` がある入力は拒否します。SQLite は読み取り専用の immutable モードで開くため、実行中は入力を変更しないでください。作業用データベースやサイドカーは作成せず、CI への接続や修復の実行も行いません。ソースからは `node apps/local-hub/list-ci-repair-candidates.mjs <database-path> [limit]` で実行できます。
 
 ## ローカルの読み取り専用 MCP
 

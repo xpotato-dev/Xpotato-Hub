@@ -6,6 +6,7 @@ import { openHub } from './storage.mjs';
 import { createRunnerServer } from './transport.mjs';
 import { sumBrief } from './protocol.mjs';
 import { readReviewFile } from './document-review.mjs';
+import { supportedCooperativeRuntime } from './cooperative-workspace.mjs';
 import { SCHEDULE_TICK_MS } from './schedule.mjs';
 
 const usage = `Pilot only: node hub.mjs <absolute SQLite path> <command>
@@ -35,11 +36,18 @@ async function main([dbPath, command, ...args]) {
     console.log(usage);
     return;
   }
+  if (['cooperative-select','cooperative-select-linux-7050c931', 'cooperative-status', 'cooperative-register','cooperative-git-register','cooperative-git-status'].includes(command)) {
+    const {cooperativeCli} = await import('./cooperative-workspace.mjs');
+    const result = cooperativeCli(dbPath, command, args);
+    console.log(JSON.stringify(result));
+    if (result.state === 'unknown' || result.state === 'registration-unconfirmed') process.exitCode = 3;
+    return;
+  }
   const arity = { init: [0], serve: [4, 5], invite: [1], approve: [2], 'approve-review': [2],
     revoke: [1], dispatch: [3], 'dispatch-review': [3], 'approve-git': [3], 'dispatch-git': [4], reconcile: [5], inspect: [0],
     'schedule-create': [4], 'schedule-list': [0, 1], 'schedule-disable': [1] };
   if (!Object.hasOwn(arity, command) || !arity[command].includes(args.length)
-    || (command === 'serve' && args.length === 5 && args[4] !== '--enable-schedules')) throw new Error(usage);
+    || (command === 'serve' && args.length === 5 && !['--enable-schedules','--enable-cooperative-arithmetic','--enable-cooperative-git'].includes(args[4]))) throw new Error(usage);
   absolute(dbPath);
   if (command === 'init') closeSync(openSync(dbPath, 'wx', 0o600));
   if (!lstatSync(dbPath).isFile()) throw new Error('Hub database must be a regular file');
@@ -51,7 +59,9 @@ async function main([dbPath, command, ...args]) {
       const allowed = host === '127.0.0.1' || (first === 100 && second >= 64 && second <= 127);
       if (isIP(host) !== 4 || !allowed || !/^(?:0|[1-9][0-9]{3,4})$/u.test(port)
         || (Number(port) !== 0 && Number(port) < 1024) || Number(port) > 65535) throw new Error('Invalid pilot listen address or port');
-      const server = createRunnerServer(hub, { key: readFileSync(absolute(key)), cert: readFileSync(absolute(cert)) });
+      const cooperative=enableSchedules==='--enable-cooperative-arithmetic', git=enableSchedules==='--enable-cooperative-git';
+      if((cooperative||git)&&(!supportedCooperativeRuntime()||host!=='127.0.0.1')) throw new Error('Cooperative pilot requires a supported local host');
+      const server = createRunnerServer(hub, { key: readFileSync(absolute(key)), cert: readFileSync(absolute(cert)) }, {enableCooperativeArithmetic:cooperative,enableCooperativeGit:git});
       const tick = () => {
         try {
           hub.tickSchedules();
@@ -66,7 +76,7 @@ async function main([dbPath, command, ...args]) {
           server.once('close', resolve);
           server.listen(Number(port), host, () => {
             console.log(`Pilot Runner HTTPS: https://${host}:${server.address().port}/runner/v1/`);
-            if (enableSchedules) {
+            if (enableSchedules==='--enable-schedules') {
               tick();
               timer = setInterval(tick, SCHEDULE_TICK_MS).unref();
             }

@@ -98,20 +98,21 @@ function checkoutIdentity({ checkout, commonGitDir }) {
     pointer, commonLink, backlink]), configVersion: fileVersion(identify(configPath, 'isFile').stat) };
 }
 
-function readGit(executable, { checkout, gitDir, commonGitDir }, args, deadline, signal) {
+function readGit(executable, { checkout, gitDir, commonGitDir }, args, deadline, signal,
+  { observeChild, encoding = 'utf8', heldRoute } = {}) {
   if (signal?.aborted) throw fault('aborted');
   const remaining = Math.ceil(deadline - performance.now());
   if (remaining <= 0) throw fault('timeout');
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(?:systemroot|windir)$/iu.test(key))),
-    GIT_DIR: gitDir, GIT_WORK_TREE: checkout,
+    GIT_DIR: heldRoute?heldRoute.path(gitDir):gitDir, GIT_WORK_TREE: heldRoute?heldRoute.path(checkout):checkout,
     ...(commonGitDir === undefined ? {} : { GIT_COMMON_DIR: commonGitDir }),
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1',
     GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_ALLOW_PROTOCOL: '', LC_ALL: 'C',
   };
   return new Promise((resolve, reject) => {
-    execFile(executable, [...GIT_OPTIONS, ...args], {
-      cwd: checkout, env, timeout: remaining, maxBuffer: MAX_OUTPUT, signal, shell: false, windowsHide: true,
+    const child = execFile(executable, [...GIT_OPTIONS, ...args], {
+      cwd: heldRoute?heldRoute.path(checkout):checkout, env, encoding, timeout: remaining, maxBuffer: MAX_OUTPUT, signal, shell: false, windowsHide: true,
     }, (error, stdout) => {
       if (!error) resolve(stdout);
       else if (error.name === 'AbortError') reject(fault('aborted'));
@@ -119,13 +120,14 @@ function readGit(executable, { checkout, gitDir, commonGitDir }, args, deadline,
       else if (error.killed) reject(fault('timeout'));
       else reject(fault(typeof error.code === 'number' ? 'git-exit' : 'git-launch'));
     });
+    try { observeChild?.(child); } catch { /* Observe only. */ }
   });
 }
 
-function validateConfig(output) {
+function validateConfig(output, heldRoute) {
   for (const entry of output.split('\0').filter(Boolean)) {
     const key = entry.split('\n', 1)[0].toLowerCase();
-    if (DISABLED_CONFIG.test(key) || (key === 'core.bare' && entry !== 'core.bare\nfalse')) {
+    if ((heldRoute&&!['core.repositoryformatversion','core.filemode','core.bare','core.logallrefupdates','core.ignorecase','core.precomposeunicode'].includes(key)&&!(WINDOWS&&key==='core.symlinks'&&entry==='core.symlinks\nfalse')) || DISABLED_CONFIG.test(key) || (key === 'core.bare' && entry !== 'core.bare\nfalse')) {
       throw fault('unsupported-checkout');
     }
   }
@@ -143,7 +145,10 @@ export function createCorrectionInspection(config, file) {
   return createGitInspector(config, TIMEOUT_MS, file);
 }
 
-function createGitInspector(config, timeoutMs, correction) {
+export function createHeldGitPreflight(config, route){
+  return createGitInspector(config,TIMEOUT_MS,undefined,route);
+}
+function createGitInspector(config, timeoutMs, correction, heldRoute) {
   fields(config, ['executable', 'checkouts']);
   const executable = localPath(realpathSync.native(localPath(config.executable)));
   if (WINDOWS && !executable.toLowerCase().endsWith('.exe')) throw new Error('Use a fixed native Git executable');
@@ -167,7 +172,7 @@ function createGitInspector(config, timeoutMs, correction) {
     }
   }));
 
-  return async ({ scope, expectedSha }, signal) => {
+  return async ({ scope, expectedSha }, signal, observeChild) => {
     const { repoId } = gitInput(scope?.repoId, expectedSha);
     const grant = approved.get(repoId);
     if (!grant) return errorResult('local-grant-missing');
@@ -175,6 +180,7 @@ function createGitInspector(config, timeoutMs, correction) {
     const { checkout, gitDir, commonGitDir, layout } = grant;
     const deadline = performance.now() + timeoutMs;
     try {
+      heldRoute?.check();
       const before = checkoutIdentity(grant);
       if (before.layout !== layout || identify(executable, 'isFile').id !== executableId) {
         throw fault('checkout-identity');
@@ -192,20 +198,22 @@ function createGitInspector(config, timeoutMs, correction) {
       // Git's config builtin from setting up the checkout before checking the file.
       const configProbe = { checkout, gitDir: join(before.configPath, '.git') };
       validateConfig(await readGit(executable, configProbe,
-        ['config', '--file', before.configPath, '--no-includes', '--null', '--list'], deadline, signal));
+        ['config', '--file', heldRoute?heldRoute.path(before.configPath):before.configPath, '--no-includes', '--null', '--list'], deadline, signal, { observeChild,heldRoute }),heldRoute);
       const verifyIdentity = () => {
+        heldRoute?.check();
         const after = checkoutIdentity(grant);
         if (after.layout !== layout || after.configVersion !== before.configVersion
           || identify(executable, 'isFile').id !== executableId) throw fault('checkout-changed');
       };
-      const git = (args) => {
+      const git = (args, options) => {
         verifyIdentity();
-        return readGit(executable, grant, args, deadline, signal);
+        return readGit(executable, grant, args, deadline, signal, {...options,heldRoute});
       };
       const identity = (await git(['rev-parse', '--path-format=absolute', '--show-toplevel', '--absolute-git-dir', '--git-common-dir']))
         .replace(/\r?\n$/u, '').split(/\r?\n/u);
-      if (identity.length !== 3 || localPath(identity[0]) !== checkout || localPath(identity[1]) !== gitDir
-        || localPath(identity[2]) !== (commonGitDir ?? gitDir)) {
+      const reported=p=>heldRoute?localPath(realpathSync.native(localPath(p))):localPath(p);
+      if (identity.length !== 3 || reported(identity[0]) !== checkout || reported(identity[1]) !== gitDir
+        || reported(identity[2]) !== (commonGitDir ?? gitDir)) {
         throw fault('checkout-identity');
       }
       const head = () => git(['rev-parse', '--verify', 'HEAD^{commit}']);
@@ -224,8 +232,9 @@ function createGitInspector(config, timeoutMs, correction) {
         }
         if (porcelain) {
           patch = await git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',
-            '--binary', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', '--', correction]);
-          if (!patch.startsWith(`diff --git a/${correction} b/${correction}\n`)) {
+            '--binary', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', '--', correction], { encoding: 'buffer' });
+          const header = Buffer.from(`diff --git a/${correction} b/${correction}\n`);
+          if (!patch.subarray(0, header.length).equals(header)) {
             throw fault('invalid-output');
           }
         }

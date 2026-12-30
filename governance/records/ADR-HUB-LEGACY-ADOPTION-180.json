@@ -1,0 +1,92 @@
+{
+  "id": "ADR-HUB-LEGACY-ADOPTION-180",
+  "kind": "decision",
+  "status": "active",
+  "scope": [
+    "governance"
+  ],
+  "depends_on": [
+    "ADR-002"
+  ],
+  "data": {
+    "owner_decision": {
+      "time_jst": "2026-12-30T20:55:42+09:00",
+      "scope": "One-time Hub-local retrospective source-adoption assessment of historical #180 only; not an authority grant, acceptance or merge authorization.",
+      "private_reference_sha256": "8813275d9e751d88bb20a75fe88ce9b0993d1e773ebff79e1886c729f6cce06f"
+    },
+    "frozen_cohort": {
+      "repository": "xpotato-dev/Xpotato-Hub",
+      "repository_id": 1409300459,
+      "pull_request": 180,
+      "pull_request_id": 6012461590,
+      "base": "a3112426a665b041284cdcdfe3055a3f9777584b",
+      "head": "f5567307f7f431dd69d82f3b8dcc8642fdd99fa4",
+      "tree": "d4f2e727d91eaf41c35e99590d5b09a9bae6b93b",
+      "provider_changed_file_count": 404,
+      "no_renames_path_count": 405,
+      "changed_paths_sha256": "4ae4e9702286fcaa7d8d5b3c4e6340d8a0f6e5b6dfef9a77103e276778dbf5fc",
+      "changed_paths_lf_sha256": "90f98ae28aaee13e4e9c9cf5a4a83989b1fd980a437428cf113e3967268c423d",
+      "protected_path_count": 138,
+      "protected_paths_sha256": "19a20a9fc5a64973421d721f1305039145aa6a86252501911a7e242e79367faf",
+      "identical_rename": {
+        "from": "apps/review-acceptance-fixture/correction-queue.mjs",
+        "to": "apps/local-hub/domain/correction-queue.mjs"
+      }
+    },
+    "excluded_successor": {
+      "head": "d0cc1e51ed47e2e4cbed4df3cf2cb22534317f4d",
+      "tree": "abafc66a64d03c2f97b5ce0b9b5f7ec8d72662a7",
+      "source_sha256": "a53c7b75990444b79e1b73e2c226bdea5fe736add39f0053dff4c61dd9824c1e",
+      "snapshot_sha256": "dfdde026fd64fdc9a6fc6de1be71b19741b6e4abc26b22627f7b49144facb0dd",
+      "changed_paths_sha256": "4391d3fb6b6c11d573ec3997ed8cb8b5ec21e96e5924691a695c8e262134524d",
+      "changed_path_count": 406,
+      "protected_path_count": 139,
+      "protected_paths_sha256": "a0520371214397a4f7e7a816b9c093a7dbb8a1e2f1b60f95d99e6a16a419db20",
+      "incremental_changed_paths": [
+        "AGENTS.md",
+        "docs/runbooks/local-operations.md"
+      ],
+      "rule": "Both changed document contents are excluded from the historical exception, even though local-operations.md already belongs to the old path set. Governance amendment, PR #181, and all future work are excluded."
+    },
+    "historical_chronology": {
+      "implementation_commit": "6ef9434960255f1543a67de08fb1b71c847da20d",
+      "implementation_time_utc": "2026-12-23T18:58:53Z",
+      "initial_three_requirements": "Co-located with implementation and tests in the first commit.",
+      "oss_strategy_commit": "58061c86e8bc4f441abed7f55c3c00d7839ddef0",
+      "oss_strategy_time_utc": "2026-12-23T20:17:54Z",
+      "historical_p01": "not_proven",
+      "historical_p05": "not_proven",
+      "note": "Existing ADR-0107, ADR-0111, ADR-0114, task-intake and review-checks establish partial prior requirements or general tests only. Exact OSS requirements and named asset checks postdate implementation. No backdating, rewrite, or claim of historical compliance. Preserve the earlier HOLD."
+    },
+    "adoption_conditions": {
+      "required_target_ids": [
+        "hub-local-view-verification",
+        "hub-correction-verification",
+        "hub-observation-verification",
+        "hub-oss-standard",
+        "hub-oss-addon"
+      ],
+      "required_requirement_ids": [
+        "REQ-PROJECT",
+        "REQ-CORRECTION",
+        "REQ-OBSERVATION",
+        "REQ-OSS-STANDARD",
+        "REQ-OSS-ADDON"
+      ],
+      "requirement_contract": "Complete current requirement-to-contract-to-pass/fail trace fixed before independent adoption assessment or any further implementation.",
+      "test_strategy": "Complete current purpose, layer, oracle, coverage, trigger, resource budget and required failure cases fixed before independent adoption assessment; new tests and oracle changes require ordinary test-first. Label genuinely retained pre-plan observations as historical.",
+      "independent_acceptance": "Current exact-head CI, all five required PR checks, complete protected-path independent review, all 22 mandatory PR norms, and required independent acceptance must pass. Missing or insufficient evidence blocks. Do not infer native product or release evidence.",
+      "policy_boundary": "The source amendment itself remains subject to ordinary prospective P01/P05, old authoritative policy and independent protected change approval. No self-approval, waiver, grant, global policy change or authority effect arises from these source fields.",
+      "execution_boundary": "Separate exact head-CAS normal source merge, fresh base/head/source/expiry/revocation, one durable consumption; no automatic merge, direct-main push, force, bypass, unknown retry, deployment, production, release or broad trust.",
+      "expiry": "Exception ends at completion of this historical cohort's independent acceptance and merge or owner withdrawal, whichever occurs first. Cannot extend to another cohort.",
+      "current_contract_test_plan_sha256": "9adbe195b1f442d696fd536706a6e9be802b38ebd6be82e0c2f1b27d49237fa6",
+      "amendment_preimplementation_plan_sha256": "b17bc6141d6965ab315c14f0db9dc557a38d861f403ddd561e2bd75a23245585"
+    },
+    "amendment_paths": [
+      "governance/framework.json",
+      "governance/records/ADR-HUB-LEGACY-ADOPTION-180.json"
+    ]
+  },
+  "rationale": "Preserve the actual historical requirement and test-strategy timing gaps without blocking prospective, independently verified source adoption under the single explicit owner decision. This is a narrow local policy definition, not evidence that adoption has passed.",
+  "bootstrap": false
+}

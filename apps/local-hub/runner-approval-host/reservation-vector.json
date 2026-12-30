@@ -1,0 +1,24 @@
+{
+  "subject": {
+    "purpose": "activate-pilot-runner/v1",
+    "origin": "https://hub.example.test",
+    "issuer": "hub-owner",
+    "installation": "demo-install",
+    "epoch": "demo-epoch-1",
+    "ownerId": "demo-owner",
+    "sessionGeneration": "demo-session-1",
+    "runner": "runner-a",
+    "registrationGeneration": "demo-register-1",
+    "fingerprint": "AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA",
+    "packageSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "workspaceId": "local-pilot",
+    "projectId": "synthetic-qa",
+    "repoId": "synthetic-input",
+    "profile": "pilot-codex-sum-v1",
+    "inviteBinding": "2222222222222222222222222222222222222222222222222222222222222222",
+    "nonce": "00000000-0000-4000-8000-000000000001",
+    "expiresAt": 2000000000000
+  },
+  "xdgRevision": "52e240171056bbcf56efcc1c20e3519426b8a898",
+  "expectedSubjectSha256": "7da37291b035e8956a018dbf2c8d786934def101e55e14070d11842e6d53421a"
+}
