@@ -15,6 +15,14 @@ function main(args) {
     return;
   }
 
+  // The optional portable add-on retains its source and child scripts. This
+  // legacy standalone SEA does not provide the cooperative dynamic entries.
+  if (typeof args[1] === 'string' && args[1].startsWith('cooperative-')) {
+    console.log(JSON.stringify({state:'hold',reason:'use-optional-portable-addon'}));
+    process.exitCode = 3;
+    return;
+  }
+
   const work = mkdtempSync(join(tmpdir(), 'runner-sea-run-'));
   try {
     // The build supplies flat filenames from its fixed source allowlist.
@@ -24,7 +32,7 @@ function main(args) {
     const entry = join(work, 'cli.mjs');
     // The CLI reads the original argv, stdin and environment. Its static imports
     // load synchronously, so the embedded sources can be removed after startup.
-    createRequire(entry)(entry);
+    createRequire(entry)(entry).runDefaultRunnerCli();
   } finally {
     try {
       rmSync(work, { recursive: true, force: true });
