@@ -3,7 +3,7 @@ import { dirname, isAbsolute, parse, relative, resolve, sep } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { performance } from 'node:perf_hooks';
-import { discardPrivateIntakeReservation, openPrivateIntakeReservationStore, readPrivateIntakeContinuity, readPrivateIntakeDraft } from './intake-store.mjs';
+import { discardPrivateIntakeReservation, openPrivateIntakeReservationStore, readPrivateIntakeContinuity, readPrivateIntakeDraft, readHeldIntakeContinuity, requireInitializedIntakeDatabase } from './intake-store.mjs';
 import { intakeReservationIds } from './intake-core.mjs';
 import { createIntakeFormalizePlanner } from './domain/intake-formalize-plan.mjs';
 import { digest, ensureWorkflow } from './domain/workflow.mjs';
@@ -126,6 +126,73 @@ function verifySnapshot(pair, entries, sqlite, data) {
         !same(receipts[index], receipt) || !data.tasks.some(task => task.id === receipt.taskId))) {
     throw conflict('intake-continuity-mismatch');
   }
+}
+
+// Optional host-only read scope. The supervisor has already selected and
+// exclusively held this exact SQLite object and restore generation. A same
+// pathname or an independently opened connection is not that selection.
+// This does not acquire approval, grant publication, or mount a service.
+export async function withHeldIntakePair(selection, operation) {
+  const deny = () => conflict('intake-held-pair-unavailable');
+  const { anchorPath, intakePath, ledgerPath, intakeId, ledgerId, restoreEpoch,
+    database, requireDatabase, current } = selection ?? {};
+  if (typeof requireDatabase !== 'function' || typeof current !== 'function' ||
+      typeof operation !== 'function' || ![intakeId,ledgerId,restoreEpoch].every(id =>
+        typeof id === 'string' && uuid.test(id))) throw deny();
+  return withAnchor(anchorPath, async path => {
+    checkPath(intakePath);
+    const anchorBytes = readFileSync(path);
+    const { pair, entries, ledgerPath: pairedLedger, pending } = readAnchor(path, intakePath);
+    if (pending || pairedLedger !== ledgerPath || pair.intakeId !== intakeId ||
+        pair.ledgerId !== ledgerId || pair.restoreEpoch !== restoreEpoch) throw deny();
+    let active = false, began = false;
+    const requireHeld = () => {
+      if (current() !== true || requireDatabase() !== database) throw deny();
+      requireInitializedIntakeDatabase(database);
+      if (database.location('main') !== intakePath) throw deny();
+    };
+    const check = () => {
+      if (!active || !began || database.isTransaction !== true) throw deny();
+      requireHeld();
+      checkPath(path);
+      checkPath(intakePath);
+      checkPath(ledgerPath);
+      if (!readFileSync(path).equals(anchorBytes)) throw deny();
+      const sqlite = readHeldIntakeContinuity(database);
+      if (sqlite.pairId !== intakeId) throw deny();
+      return sqlite;
+    };
+    // The callback receives only a lifetime-scoped verifier, never the DB,
+    // receipt data, a pathname to use as authority, or a new capability issuer.
+    const verify = Object.freeze({
+      assertCurrent() { check(); return true; },
+      verifyCanonical(data) {
+        verifySnapshot(pair, entries, check(), data);
+        return true;
+      },
+    });
+    try {
+      requireHeld();
+      if (database.isTransaction !== false) throw deny();
+      database.exec('BEGIN');
+      began = true;
+      active = true;
+      // Read SQLite inside the owned snapshot before yielding to load JSON.
+      check();
+      const data = await loadData(checkPath(ledgerPath));
+      verify.verifyCanonical(data);
+      const result = await operation(verify);
+      verify.assertCurrent();
+      return result;
+    } finally {
+      active = false;
+      // Never roll back an existing caller transaction or close its DB.
+      if (began) {
+        if (!database.isOpen || database.isTransaction !== true) throw deny();
+        database.exec('ROLLBACK');
+      }
+    }
+  });
 }
 
 async function confirm(stdin, stdout, preview, target, challenge) {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { openPrivateIntakeExtension } from '../intake-store.mjs';
+import { openPrivateIntakeExtension, requireInitializedIntakeDatabase } from '../intake-store.mjs';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const reject = (status, reason) => Object.assign(new Error(reason), { status });
@@ -7,10 +7,22 @@ const reject = (status, reason) => Object.assign(new Error(reason), { status });
 // Called by an already configured host transport, never by an MCP tool.
 // authenticate is the host's existing principal verifier. The host standing
 // policy designates one resident and one orchestrator; callers select neither.
-export function openResidentBriefSource(path, { authenticate, resolvePolicy, clock = Date.now }, options) {
+function residentDependencies({ authenticate, resolvePolicy, clock = Date.now }) {
   if (![authenticate, resolvePolicy, clock].every(fn => typeof fn === 'function'))
     throw new TypeError('host resident brief authority required');
-  return openPrivateIntakeExtension(path, db => {
+  return { authenticate, resolvePolicy, clock };
+}
+
+export function openResidentBriefSource(path, dependencies, options) {
+  const validated = residentDependencies(dependencies);
+  return openPrivateIntakeExtension(path, db => createResidentBriefSource(db, validated, options), options);
+}
+
+// Internal host initializer: the caller owns the already initialized SQLite
+// connection and its lifetime. This initializer never opens or closes it.
+export function createResidentBriefSource(db, dependencies, options) {
+  const { authenticate, resolvePolicy, clock } = residentDependencies(dependencies);
+  requireInitializedIntakeDatabase(db);
     if (options?.create) db.exec(`
       CREATE TABLE IF NOT EXISTS intake_resident_brief(
         projectId TEXT NOT NULL, commandId TEXT NOT NULL, residentId TEXT NOT NULL,
@@ -60,5 +72,4 @@ export function openResidentBriefSource(path, { authenticate, resolvePolicy, clo
           residentHandoff: { residentId, orchestratorId, sourceRef, projectId, commandId, title, objective } };
       },
     };
-  }, options);
 }

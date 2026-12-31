@@ -102,6 +102,15 @@ export function readPrivateIntakeDraft(path, lookup) {
   return readIntakeDatabase(path, db => reservationDraft(db, lookup));
 }
 
+// Internal host-only validation for an already identified, borrowed connection.
+// No path reopen, schema creation, or authority is implied by this check.
+export function requireInitializedIntakeDatabase(db) {
+  if (!(db instanceof DatabaseSync) || !db.isOpen ||
+      db.prepare('PRAGMA application_id').get().application_id !== applicationId) {
+    throw new Error('unexpected intake database');
+  }
+}
+
 function readIntakeContinuity(db) {
   const tables = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?");
   const identity = tables.get('intake_continuity_identity')
@@ -111,6 +120,20 @@ function readIntakeContinuity(db) {
     ? db.prepare('SELECT * FROM intake_self_note_reservation').all()
     : [];
   return { pairId: identity?.pairId, reservations };
+}
+
+// Held host read only. The caller owns the active snapshot and connection.
+// Reject absent or ambiguous identity instead of provisioning it.
+export function readHeldIntakeContinuity(db) {
+  requireInitializedIntakeDatabase(db);
+  if (db.isTransaction !== true) throw new Error('held intake read snapshot required');
+  const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'intake_continuity_identity'").get();
+  if (!table) throw new Error('intake-continuity-mismatch');
+  const rows = db.prepare('SELECT singleton, pairId FROM intake_continuity_identity LIMIT 2').all();
+  if (rows.length !== 1 || rows[0].singleton !== 1 || typeof rows[0].pairId !== 'string') {
+    throw new Error('intake-continuity-mismatch');
+  }
+  return readIntakeContinuity(db);
 }
 
 export function readPrivateIntakeContinuity(path) {
